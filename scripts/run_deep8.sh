@@ -14,6 +14,7 @@ RUN=${RUN:-runs/deep8}
 LR=${LR:-5e-4}
 STEPS=${STEPS:-20}
 DIRI=${DIRI:-0.3}
+MINBUF=${MINBUF:-300}
 MIX=${MIX:-0.25}
 EXTRA=""
 [ "${NOPRELOAD:-0}" = "1" ] && EXTRA="--no-preload"
@@ -23,7 +24,8 @@ mkdir -p "$QUEUE" "$RUN/games"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 .venv/bin/python src/learner.py --run "$RUN" --queue "$QUEUE" --model "$MODEL" \
-    --hours "$HOURS" --resume --use-q --buffer 30000 --train-every 4 --lr "$LR" --steps "$STEPS" $EXTRA \
+    --hours "$HOURS" --resume --use-q --buffer 30000 --train-every 4 --lr "$LR" --steps "$STEPS" \
+    --min-buffer "$MINBUF" $EXTRA \
     --eval-every 10 --eval-games 20 --gate-every 40 --gate-games 30 &
 LPID=$!
 sleep 6

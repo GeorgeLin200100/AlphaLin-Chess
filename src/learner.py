@@ -117,7 +117,7 @@ class Learner:
 
     # ---------------------------------------------------------------- 训练
     def train(self):
-        if len(self.buffer) < 300:
+        if len(self.buffer) < self.a.min_buffer:
             return None
         a = self.a
         X = np.empty((a.batch, N_IN), dtype=np.float32)
@@ -268,6 +268,8 @@ def main():
     ap.add_argument("--warmstart", type=int, default=300)
     ap.add_argument("--resume", action="store_true", default=False)
     ap.add_argument("--resume-files", type=int, default=400)
+    ap.add_argument("--min-buffer", type=int, default=300,
+                    help="缓存里至少多少条样本才开始训练；太小会让头几步梯度被同一盘棋主导")
     ap.add_argument("--no-preload", action="store_true", default=False,
                     help="续训时不把旧队列样本灌进 buffer（避免开局反复刷上一版棋谱）")
     ap.add_argument("--use-q", action="store_true", default=False)
