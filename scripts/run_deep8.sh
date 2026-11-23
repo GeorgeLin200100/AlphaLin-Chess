@@ -13,6 +13,8 @@ export POL_H1=512 POL_H2=512
 RUN=${RUN:-runs/deep8}
 LR=${LR:-5e-4}
 STEPS=${STEPS:-20}
+DIRI=${DIRI:-0.3}
+MIX=${MIX:-0.25}
 EXTRA=""
 [ "${NOPRELOAD:-0}" = "1" ] && EXTRA="--no-preload"
 QUEUE=$RUN/queue
@@ -29,7 +31,8 @@ sleep 6
 PIDS=""
 for i in $(seq 1 "$NACT"); do
     .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
-        --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated &
+        --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated \
+        --dirichlet "$DIRI" --dirichlet-mix "$MIX" &
     PIDS="$PIDS $!"
 done
 

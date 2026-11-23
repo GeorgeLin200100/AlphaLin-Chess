@@ -29,6 +29,10 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-q", action="store_true")
     ap.add_argument("--temp-plies", type=int, default=60)
+    ap.add_argument("--dirichlet", type=float, default=0.3,
+                    help="根节点探索噪声浓度，越大越尖；写进策略目标，所以也是标签噪声")
+    ap.add_argument("--dirichlet-mix", type=float, default=0.25,
+                    help="噪声混进先验的比例")
     ap.add_argument("--max-ply", type=int, default=300,
                     help="一局最多多少手，到顶按子力裁定；评测是 160，自博弈建议对齐")
     ap.add_argument("--drop-adjudicated", action="store_true", default=False)
@@ -61,7 +65,9 @@ def main():
         payload, meta = play_self_game(net, args.sims, rng, nprng,
                                        use_q=not args.no_q,
                                        temp_plies=args.temp_plies,
-                                       max_ply=args.max_ply)
+                                       max_ply=args.max_ply,
+                                       dirichlet=args.dirichlet,
+                                       dirichlet_mix=args.dirichlet_mix)
         if payload is None:
             continue
         games += 1

@@ -69,7 +69,8 @@ def select(node, c_puct):
 
 
 def search(board, net, sims=100, c_puct=1.6, dirichlet=0.0, rng=None, use_q=False,
-           root_topk=0, force_boost=1.0, safety=False, safety_margin=1.0):
+           root_topk=0, force_boost=1.0, safety=False, safety_margin=1.0,
+           dirichlet_mix=0.25):
     """返回 (visits: {(frm,to): n}, root_value)。不会修改传入的 board。"""
     b = board.copy()
     root = Node()
@@ -104,8 +105,9 @@ def search(board, net, sims=100, c_puct=1.6, dirichlet=0.0, rng=None, use_q=Fals
 
     if dirichlet > 0:
         noise = (rng or np.random.default_rng()).dirichlet([dirichlet] * len(root.children))
+        keep = 1.0 - dirichlet_mix
         for ch, n in zip(root.children, noise):
-            ch.P = 0.75 * ch.P + 0.25 * n
+            ch.P = keep * ch.P + dirichlet_mix * n
 
     for _ in range(sims):
         node, path = root, []

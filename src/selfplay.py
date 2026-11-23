@@ -18,7 +18,7 @@ MIRROR_TABLE = np.array([mirror_move_index(i) for i in range(90 * 90)], dtype=np
 
 
 def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
-                   temp_plies=60, max_ply=MAX_PLY):
+                   temp_plies=60, max_ply=MAX_PLY, dirichlet=0.3, dirichlet_mix=0.25):
     """返回 (X, PI_idx, PI_p, Z)，以及一局的元信息 dict。"""
     board = Board(START_FEN)
     xs, pi_idx, pi_p, z_root = [], [], [], []
@@ -32,8 +32,9 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
             res, adjudicated = 0, True
             break
         visits, root_value = search(board, net, sims=sims,
-                                    dirichlet=0.3 if noise else 0.0,
-                                    rng=nprng, use_q=use_q, safety=True)
+                                    dirichlet=dirichlet if noise else 0.0,
+                                    rng=nprng, use_q=use_q, safety=True,
+                                    dirichlet_mix=dirichlet_mix)
         if not visits:
             # 搜索判成终局（无吃子 100 步 / 规则和棋），按子力裁定，不能当输局记
             res, adjudicated = adjudicate(board), True
