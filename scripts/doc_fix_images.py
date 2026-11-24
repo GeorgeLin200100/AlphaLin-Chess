@@ -20,6 +20,7 @@ PLAN = [
     ("策略主干从 256 加宽到 512", "reports/chart_wide.png", "加宽这一轮，五个评测点"),
     ("把策略损失拆成三块", "reports/chart_loss.png", "左：一份损失的三块构成；右：同一局面两次搜索的差距"),
     ("把搜索深度扫一遍", "reports/chart_depth.png", "左：只改模拟次数；右：棋力来自哪里"),
+    ("把评测尺子加宽到三套开局", "reports/chart_widerung.png", "三份权重在 120 局上的排名，误标是 95% 区间"),
 ]
 
 

@@ -119,6 +119,34 @@ def chart_curve(run, fname, title):
     return p
 
 
+def chart_widerung():
+    """三份权重在 120 局宽尺子上的排名。"""
+    names, scores, errs = [], [], []
+    for label, path in (("起点", "reports/eval_wide.jsonl"),
+                        ("降噪", "reports/eval_noise1.jsonl"),
+                        ("缓存门槛", "reports/eval_mb1.jsonl")):
+        p = os.path.join(ROOT, path)
+        if not os.path.exists(p):
+            continue
+        r = rows(p)[-1]
+        names.append(f"{label}\n({r['win']}/{r['draw']}/{r['loss']})")
+        scores.append(r["score"])
+        errs.append(1.96 * (0.25 / r["games"]) ** 0.5)
+    fig, ax = plt.subplots(figsize=(5.6, 3.2), dpi=140)
+    ax.bar(names, scores, yerr=errs, color=[GREY, ORANGE, BLUE], capsize=5)
+    for i, v in enumerate(scores):
+        ax.text(i, v + errs[i] + 0.02, f"{v:.3f}", ha="center", fontsize=9)
+    ax.axhline(0.5, color=GREY, ls="--", lw=1)
+    ax.set_ylim(0, 0.85)
+    ax.set_title("三套开局 120 局的排名（误标是 95% 区间）", fontsize=11)
+    ax.set_ylabel("得分", fontsize=9)
+    fig.tight_layout()
+    p = os.path.join(OUT, "chart_widerung.png")
+    fig.savefig(p)
+    plt.close(fig)
+    return p
+
+
 def chart_depth():
     fig, axes = plt.subplots(1, 2, figsize=(9.4, 3.2), dpi=140)
     ax = axes[0]
@@ -153,6 +181,6 @@ if __name__ == "__main__":
     made = [chart_yardstick(), chart_loss(),
             chart_curve("q1", "chart_q1.png", "打开叶子吃子修正 + 240 次模拟"),
             chart_curve("wide", "chart_wide.png", "策略主干 256 → 512"),
-            chart_depth()]
+            chart_depth(), chart_widerung()]
     for p in made:
         print(p, os.path.getsize(p) if p else "缺失")
