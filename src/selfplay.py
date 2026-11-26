@@ -18,9 +18,14 @@ MIRROR_TABLE = np.array([mirror_move_index(i) for i in range(90 * 90)], dtype=np
 
 
 def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
-                   temp_plies=60, max_ply=MAX_PLY, dirichlet=0.3, dirichlet_mix=0.25):
-    """返回 (X, PI_idx, PI_p, Z)，以及一局的元信息 dict。"""
-    board = Board(START_FEN)
+                   temp_plies=60, max_ply=MAX_PLY, dirichlet=0.3, dirichlet_mix=0.25,
+                   start_board=None, tilt=0.0):
+    """返回 (X, PI_idx, PI_p, Z)，以及一局的元信息 dict。
+
+    start_board 给定时从该局面开局（用于倾斜开局：一方先天少一个子，
+    逼出真胜负而不是靠子力裁定收尾）。tilt 只作记录，正数表示红方先天多子。
+    """
+    board = start_board.copy() if start_board is not None else Board(START_FEN)
     xs, pi_idx, pi_p, z_root = [], [], [], []
     moves_log = []
     adjudicated = False
@@ -74,7 +79,8 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     pi_p = np.asarray(pi_p, dtype=np.float32)
 
     # 每步的走子方，用来把胜负翻到"该步视角"
-    sides, b2 = [], Board(START_FEN)
+    # 回放要用真实的起始局面：倾斜开局不是从 START_FEN 摆起的
+    sides, b2 = [], (start_board.copy() if start_board is not None else Board(START_FEN))
     for m in moves_log:
         sides.append(b2.side)
         b2.make(m["frm"], m["to"])
@@ -90,7 +96,8 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     pim = MIRROR_TABLE[pi_idx]
 
     VW = np.zeros(len(xs), dtype=np.float32) if adjudicated else np.ones(len(xs), dtype=np.float32)
-    meta = {"result": res, "plies": len(xs), "moves": moves_log, "adjudicated": adjudicated}
+    meta = {"result": res, "plies": len(xs), "moves": moves_log,
+            "adjudicated": adjudicated, "tilt": float(tilt)}
     return (X, pi_idx, pi_p, z_final, Xm, pim, VW), meta
 
 
@@ -99,6 +106,7 @@ def save_game(path_dir, gid, payload, meta):
     tmp = os.path.join(path_dir, f".tmp_{gid}.npz")
     final = os.path.join(path_dir, f"{gid}.npz")
     np.savez_compressed(tmp, X=X, pi_idx=pi_idx, pi_p=pi_p, Z=z, VW=vw,
-                        Xm=Xm, pim=pim, meta=np.array([meta["result"], meta["plies"]]))
+                        Xm=Xm, pim=pim,
+                        meta=np.array([meta["result"], meta["plies"], meta.get("tilt", 0.0)]))
     os.replace(tmp, final)
     return final

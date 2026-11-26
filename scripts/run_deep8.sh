@@ -15,6 +15,7 @@ LR=${LR:-5e-4}
 STEPS=${STEPS:-20}
 DIRI=${DIRI:-0.3}
 MINBUF=${MINBUF:-300}
+TILT=${TILT:-0}
 MIX=${MIX:-0.25}
 EXTRA=""
 [ "${NOPRELOAD:-0}" = "1" ] && EXTRA="--no-preload"
@@ -34,7 +35,7 @@ PIDS=""
 for i in $(seq 1 "$NACT"); do
     .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
         --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated \
-        --dirichlet "$DIRI" --dirichlet-mix "$MIX" &
+        --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" &
     PIDS="$PIDS $!"
 done
 
