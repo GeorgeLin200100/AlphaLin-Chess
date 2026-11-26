@@ -10,7 +10,8 @@ from xiangqi import (Board, encode_planes, encode_sparse, move_to_index,
 import quiescence
 
 MAX_PLY = 300
-NO_CAPTURE_DRAW = 100          # 60 步无吃子判和，避免早期大量无意义长局
+NO_CAPTURE_DRAW = 50           # 连续 50 手无吃子就收：实测这类长段里双方一兵未动，纯倒腾；
+                               # 到点按子力裁定，不给"磨到和棋"的便宜
 
 
 class Node:
