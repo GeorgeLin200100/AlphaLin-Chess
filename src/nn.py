@@ -12,7 +12,9 @@ import os
 import numpy as np
 
 # 策略主干宽度可用环境变量覆盖（POL_H1 / POL_H2），默认 256 保持旧 checkpoint 兼容。
-N_IN = 18 * 90
+from xiangqi import N_PLANES
+
+N_IN = N_PLANES * 90          # 特征平面数变了这里自动跟着变
 H_POL = int(os.environ.get("POL_H1", 256))
 H2_POL = int(os.environ.get("POL_H2", 256))
 H_VAL, H2_VAL = 192, 128                     # 价值主干
@@ -173,5 +175,14 @@ class Net:
         net = cls(0)
         d = np.load(path)
         for k in net.p:
-            net.p[k] = d[k].astype(np.float32)
+            w = d[k].astype(np.float32)
+            if w.shape != net.p[k].shape:
+                # 特征是后来加宽的：老权重原样放在前面，新平面零初始化，
+                # 已经学到的棋力一点不丢，新平面从零开始学
+                if w.ndim == 2 and w.shape[0] < net.p[k].shape[0] and w.shape[1] == net.p[k].shape[1]:
+                    pad = np.zeros((net.p[k].shape[0] - w.shape[0], w.shape[1]), np.float32)
+                    w = np.concatenate([w, pad], axis=0)
+                else:
+                    raise ValueError(f"{path}: {k} 形状 {w.shape} 与新网络 {net.p[k].shape} 不兼容")
+            net.p[k] = w
         return net

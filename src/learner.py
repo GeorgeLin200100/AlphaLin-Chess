@@ -30,6 +30,10 @@ def load_queue_file(path):
     X, pi_idx, pi_p, Z = d["X"], d["pi_idx"], d["pi_p"], d["Z"]
     VW = d["VW"] if "VW" in d else np.ones(len(X), dtype=np.float32)
     Xm, pim = d["Xm"], d["pim"]
+    if X.shape[1] < N_IN:                 # 老回放没有新增的控制平面，补零（等于当成没有控制信息）
+        X = np.pad(X, ((0, 0), (0, N_IN - X.shape[1])))
+    if Xm.size and Xm.shape[1] < N_IN:
+        Xm = np.pad(Xm, ((0, 0), (0, N_IN - Xm.shape[1])))
     out = []
     for i in range(len(X)):
         pi = [(m, p) for m, p in zip(pi_idx[i].tolist(), pi_p[i].tolist()) if m >= 0]

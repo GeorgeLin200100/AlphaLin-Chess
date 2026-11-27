@@ -96,7 +96,9 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     Xm = X.reshape(-1, n_pl, 10, 9)[:, :, :, ::-1].reshape(len(X), -1).copy()
     pim = MIRROR_TABLE[pi_idx]
 
-    VW = np.zeros(len(xs), dtype=np.float32) if adjudicated else np.ones(len(xs), dtype=np.float32)
+    # 判和（双方重复 / 封顶）不给价值梯度；单方重复判负是真胜负，照常计入
+    vw_zero = adjudicated and res == 0
+    VW = np.zeros(len(xs), dtype=np.float32) if vw_zero else np.ones(len(xs), dtype=np.float32)
     meta = {"result": res, "plies": len(xs), "moves": moves_log,
             "adjudicated": adjudicated, "tilt": float(tilt)}
     return (X, pi_idx, pi_p, z_final, Xm, pim, VW), meta

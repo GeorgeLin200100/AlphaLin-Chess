@@ -508,7 +508,22 @@ def index_to_move(i):
     return i // 90, i % 90
 
 
-N_PLANES = 18          # 14 棋子 + 4 威胁/意图平面
+N_PLANES = 23          # 14 棋子 + 2 威胁 + 2 上一步 + 5 控制/九宫平面
+                       # 控制平面是“杀”的几何形状：将死等于对方的将没有安全格，
+                       # 而旧特征里只有“谁在哪、谁吃得到谁”，空格归谁控制完全看不见
+
+
+def _attack_counts(board, side):
+    """某一方每个落点被几个子控制（用于"多子攻击"平面）。"""
+    old = board.side
+    board.side = side
+    try:
+        cnt = {}
+        for _, to in board.gen_pseudo():
+            cnt[to] = cnt.get(to, 0) + 1
+        return cnt
+    finally:
+        board.side = old
 
 
 def _attack_targets(board, side):
@@ -521,6 +536,19 @@ def _attack_targets(board, side):
         board.side = old
 
 
+def _palace_of(board, side):
+    """某一方九宫格的方格下标（含九宫本身，作为将的活动区域）。"""
+    king = None
+    for idx, piece in enumerate(board.sq):
+        if piece is not None and piece[0] == KING and piece[1] == side:
+            king = idx
+            break
+    if king is None:
+        return []
+    y0 = 0 if king // 9 <= 2 else 7
+    return [y * 9 + x for y in (y0, y0 + 1, y0 + 2) for x in (3, 4, 5)]
+
+
 def feature_indices(board):
     """当前局面的稀疏特征下标（视角永远是"该走子的一方"）。
 
@@ -529,6 +557,11 @@ def feature_indices(board):
     平面 15 : 对方的子正被我攻击
     平面 16 : 对方上一步的落点
     平面 17 : 对方上一步的起点
+    平面 18 : 我控制的空点
+    平面 19 : 对方控制的空点
+    平面 20 : 对方九宫被我控制
+    平面 21 : 我的九宫被对方控制
+    平面 22 : 我的子所在格被对方两个以上子攻击
     """
     me = board.side
     out = []
@@ -539,8 +572,10 @@ def feature_indices(board):
         t, s = piece
         out.append((t if s == me else 7 + t) * 90 + idx)
 
-    opp_targets = _attack_targets(board, -me)
-    my_targets = _attack_targets(board, me)
+    my_cnt = _attack_counts(board, me)
+    opp_cnt = _attack_counts(board, -me)
+    my_targets = set(my_cnt)
+    opp_targets = set(opp_cnt)
     for idx, piece in enumerate(sq):
         if piece is None:
             continue
@@ -549,6 +584,22 @@ def feature_indices(board):
             out.append(14 * 90 + idx)
         elif side != me and idx in my_targets:
             out.append(15 * 90 + idx)
+
+    for idx in my_targets:
+        if sq[idx] is None:
+            out.append(18 * 90 + idx)
+    for idx in opp_targets:
+        if sq[idx] is None:
+            out.append(19 * 90 + idx)
+    for idx in _palace_of(board, -me):
+        if idx in my_targets:
+            out.append(20 * 90 + idx)
+    for idx in _palace_of(board, me):
+        if idx in opp_targets:
+            out.append(21 * 90 + idx)
+    for idx, c in opp_cnt.items():
+        if c >= 2 and sq[idx] is not None and sq[idx][1] == me:
+            out.append(22 * 90 + idx)
 
     if board.history:
         frm, to, *_ = board.history[-1]
