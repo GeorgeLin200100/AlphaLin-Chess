@@ -166,6 +166,11 @@ class Net:
             self._adam(name, g, lr)
         return loss
 
+    def copy_from(self, other):
+        """把 other 的权重拷进来（原地写，保持数组身份，Adam 的动量和二阶矩不动）。"""
+        for k in self.p:
+            self.p[k][...] = other.p[k]
+
     # ------------------------------------------------------------ 存取
     def save(self, path):
         np.savez(path, **self.p)
@@ -186,3 +191,12 @@ class Net:
                     raise ValueError(f"{path}: {k} 形状 {w.shape} 与新网络 {net.p[k].shape} 不兼容")
             net.p[k] = w
         return net
+
+
+# 环境变量 NET=conv 时换成卷积实现（接口一致，全连接那套原样保留）
+# conv = numpy 实现（默认）；conv_torch = torch 实现（本机装不上 CPU 轮子，留作备用）
+_NET_KIND = os.environ.get("NET", "mlp")
+if _NET_KIND == "conv":                             # noqa: E402
+    from nn_conv_np import ConvNet as Net           # noqa: F401
+elif _NET_KIND == "conv_torch":                     # noqa: E402
+    from nn_conv import ConvNet as Net              # noqa: F401

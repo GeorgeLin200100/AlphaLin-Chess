@@ -67,8 +67,7 @@ class Learner:
         elif args.warmstart:
             losses = material_warmstart(self.net, steps=args.warmstart, seed=args.seed)
             self.log(f"热启动 {args.warmstart} 步, loss {losses[0]:.3f} -> {losses[-1]:.3f}")
-        for k in self.net.p:
-            self.best.p[k] = self.net.p[k].copy()
+        self.best.copy_from(self.net)
         self.anchor_X, self.anchor_Z = gen_material_samples(3000, args.seed + 1)
         self.publish()
 
@@ -85,14 +84,13 @@ class Learner:
             self.log(f"续训失败：{a.model} 不存在，退回热启动")
             material_warmstart(self.net, steps=a.warmstart, seed=a.seed)
             return
-        self.net.p = Net.load(a.model).p        # 走 Net.load：老权重的输入层会自动补零扩宽
+        self.net.copy_from(Net.load(a.model))   # 走 Net.load：老权重输入层自动补零扩宽
         bp = os.path.join(a.run, "best.npz")
         if os.path.exists(bp):
-            self.best.p = Net.load(bp).p
+            self.best.copy_from(Net.load(bp))
             self.log(f"续训：权重来自 {a.model}，门控基准来自 {bp}")
         else:
-            for k in self.net.p:
-                self.best.p[k] = self.net.p[k].copy()
+            self.best.copy_from(self.net)
             self.log(f"续训：权重来自 {a.model}，门控基准同此")
         files = sorted(glob.glob(os.path.join(a.queue, "*.npz")))[-max(0, a.resume_files):]
         for f in files:
@@ -222,8 +220,7 @@ class Learner:
                     wr = self.eval_vs_best(self.a.gate_games)
                     row["winrate_best"] = round(wr, 3)
                     if wr >= 0.55:
-                        for k in self.net.p:
-                            self.best.p[k] = self.net.p[k].copy()
+                        self.best.copy_from(self.net)
                         self.best.save(os.path.join(self.a.run, "best.npz"))
                         self.log(f"iter {self.iter}: 门控通过 {wr:.2f}")
                 self.publish()
