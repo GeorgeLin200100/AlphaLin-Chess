@@ -66,14 +66,17 @@ def main():
     ap.add_argument("--elo", type=int, default=0, help=">0 时用 UCI_LimitStrength + UCI_Elo")
     ap.add_argument("--skills", default="0,-20",
                     help="Fairy-Stockfish 的 Skill Level，逗号分隔；默认跑硬档 0 和软档 -20")
-    ap.add_argument("--movetime", type=int, default=50, help="引擎每步最多多少毫秒")
+    ap.add_argument("--movetime", type=int, default=50, help="引擎每步最多多少毫秒（nodes=0 时生效）")
+    ap.add_argument("--nodes", type=int, default=0,
+                    help=">0 时按固定节点数走；可复现，建议用它替代 movetime")
+    ap.add_argument("--skip-greedy", action="store_true", help="只跑引擎（贪心已经单独跑过时用）")
     args = ap.parse_args()
 
     net = Net.load(args.ckpt)
     label = args.label or os.path.basename(os.path.dirname(args.ckpt))
 
     skills = [int(s) for s in str(args.skills).split(",") if str(s).strip() != ""]
-    eng_cfg = {"movetime": args.movetime, "skill": skills[0]}
+    eng_cfg = {"movetime": args.movetime, "nodes": args.nodes, "skill": skills[0]}
     if args.elo:
         eng_cfg["elo"] = args.elo
 
@@ -81,13 +84,14 @@ def main():
            "sims": args.sims, "max_ply": args.max_ply, "elo": args.elo,
            "skills": skills, "movetime": args.movetime, "matches": []}
 
-    plan = [("greedy", None)] + [("sf", s) for s in skills]
+    plan = ([] if args.skip_greedy else [("greedy", None)]) + [("sf", s) for s in skills]
     for opp, sk in plan:
         cfg = None if opp == "greedy" else dict(eng_cfg, skill=sk)
         r = run_match(net, opp, args, cfg)
         r["desc"] = ("一步贪心" if opp == "greedy"
                      else (f"Fairy-Stockfish(elo={args.elo})" if args.elo
-                           else f"Fairy-Stockfish(skill={sk}, {args.movetime}ms)"))
+                           else (f"Fairy-Stockfish(skill={sk}, {args.nodes} nodes)"
+                                 if args.nodes else f"Fairy-Stockfish(skill={sk}, {args.movetime}ms)")))
         out["matches"].append(r)
         print(f"  {r['desc']}: {r['win']}胜 {r['draw']}和 {r['loss']}负  "
               f"得分 {r['score']:.4f}  ({r['minutes']} min)", flush=True)

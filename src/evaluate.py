@@ -34,7 +34,7 @@ def move_to_iccs(frm, to):
 
 
 class UciEngine:
-    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0):
+    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0, nodes=0):
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True, bufsize=1)
         self._cmd("uci")
@@ -49,6 +49,8 @@ class UciEngine:
         self._cmd("setoption name Hash value 16")
         self._cmd("isready")
         self.movetime = movetime
+        # >0 时按固定节点数走：同局面同节点必出同一着手，评测才能逐局配对
+        self.nodes = nodes
 
     def _cmd(self, s):
         self.p.stdin.write(s + "\n")
@@ -62,7 +64,8 @@ class UciEngine:
     def bestmove(self, moves_iccs):
         pos = "position startpos" + ((" moves " + " ".join(moves_iccs)) if moves_iccs else "")
         self._cmd(pos)
-        self.p.stdin.write(f"go movetime {self.movetime}\n")
+        go = f"go nodes {self.nodes}" if self.nodes else f"go movetime {self.movetime}"
+        self.p.stdin.write(go + "\n")
         self.p.stdin.flush()
         while True:
             line = self.p.stdout.readline().strip()
