@@ -113,7 +113,7 @@ def greedy_move(board, rng):
 
 
 def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
-              use_q=False, eng_cfg=None):
+              use_q=False, eng_cfg=None, return_details=False):
     board = Board(START_FEN)
     iccs_hist = []
     eng = None
@@ -166,6 +166,9 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
         board.make(*mv)
     if eng:
         eng.close()
+    if return_details:
+        # 得分饱和成 0 的时候，"撑了多少手"才是唯一还能分辨的信号
+        return res, board.move_count
     return res
 
 

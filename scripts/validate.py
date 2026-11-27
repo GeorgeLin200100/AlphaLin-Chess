@@ -41,15 +41,19 @@ def run_match(net, opponent, args, eng_cfg=None):
             moves = [tuple(m) for m in line]
             for side in (RED, BLACK):
                 rng = random.Random(1013 * oi + (0 if side == RED else 1) + 7)
-                res = play_game(net, opponent, args.sims, side, rng,
-                                max_ply=args.max_ply, start_moves=moves, use_q=True,
-                                eng_cfg=eng_cfg if opponent == "sf" else None)
-                rows.append({"set": si, "o": oi, "side": side, "res": res})
+                res, plies = play_game(net, opponent, args.sims, side, rng,
+                                       max_ply=args.max_ply, start_moves=moves, use_q=True,
+                                       eng_cfg=eng_cfg if opponent == "sf" else None,
+                                       return_details=True)
+                rows.append({"set": si, "o": oi, "side": side, "res": res, "plies": plies})
     w = sum(1 for r in rows if r["res"] == r["side"])
     d = sum(1 for r in rows if r["res"] == 0)
     n = len(rows)
+    plies = sorted(r["plies"] for r in rows)
     return {"opponent": opponent, "games": n, "win": w, "draw": d,
             "loss": n - w - d, "score": round((w + 0.5 * d) / n, 4),
+            "plies_median": plies[len(plies) // 2],
+            "plies_mean": round(sum(plies) / n, 1),
             "minutes": round((time.time() - t0) / 60, 1), "per_game": rows}
 
 
@@ -94,7 +98,8 @@ def main():
                                  if args.nodes else f"Fairy-Stockfish(skill={sk}, {args.movetime}ms)")))
         out["matches"].append(r)
         print(f"  {r['desc']}: {r['win']}胜 {r['draw']}和 {r['loss']}负  "
-              f"得分 {r['score']:.4f}  ({r['minutes']} min)", flush=True)
+              f"得分 {r['score']:.4f}  中位 {r['plies_median']} 手  "
+              f"({r['minutes']} min)", flush=True)
 
     if args.out:
         with open(args.out, "a") as f:
