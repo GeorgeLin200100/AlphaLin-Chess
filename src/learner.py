@@ -85,14 +85,10 @@ class Learner:
             self.log(f"续训失败：{a.model} 不存在，退回热启动")
             material_warmstart(self.net, steps=a.warmstart, seed=a.seed)
             return
-        d = np.load(a.model)
-        for k in self.net.p:
-            self.net.p[k] = d[k].astype(np.float32)
+        self.net.p = Net.load(a.model).p        # 走 Net.load：老权重的输入层会自动补零扩宽
         bp = os.path.join(a.run, "best.npz")
         if os.path.exists(bp):
-            db = np.load(bp)
-            for k in self.best.p:
-                self.best.p[k] = db[k].astype(np.float32)
+            self.best.p = Net.load(bp).p
             self.log(f"续训：权重来自 {a.model}，门控基准来自 {bp}")
         else:
             for k in self.net.p:

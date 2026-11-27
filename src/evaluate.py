@@ -34,12 +34,17 @@ def move_to_iccs(frm, to):
 
 
 class UciEngine:
-    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi"):
+    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0):
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   text=True, bufsize=1)
         self._cmd("uci")
         self._cmd(f"setoption name UCI_Variant value {variant}")
-        self._cmd(f"setoption name Skill Level value {skill}")
+        if elo:
+            # 按等级分限强：比 Skill Level 更可控，便于把引擎定在一个固定档
+            self._cmd("setoption name UCI_LimitStrength value true")
+            self._cmd(f"setoption name UCI_Elo value {elo}")
+        else:
+            self._cmd(f"setoption name Skill Level value {skill}")
         self._cmd("setoption name Threads value 1")
         self._cmd("setoption name Hash value 16")
         self._cmd("isready")
@@ -104,7 +109,8 @@ def greedy_move(board, rng):
     return best
 
 
-def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None, use_q=False):
+def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
+              use_q=False, eng_cfg=None):
     board = Board(START_FEN)
     iccs_hist = []
     eng = None
@@ -113,7 +119,7 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
             iccs_hist.append(move_to_iccs(*mv))
             board.make(*mv)
     if opponent == "sf":
-        eng = UciEngine()
+        eng = UciEngine(**(eng_cfg or {}))
     while True:
         res = board.result()
         if res is not None:
