@@ -39,9 +39,35 @@ def best_capture_gain(board, depth=MAX_DEPTH):
     return best
 
 
+def threat_gain(board, top=3):
+    """当前走子方所有悬着的子能吃到多少（按目标格去重，多重威胁打折）。
+
+    best_capture_gain 只算“最能吃的那一口”，棋盘上同时悬着两个子时看不见第二个；
+    这里把它们都算进来，用于叶子的价值修正和根节点的过滤。
+    """
+    me = board.side
+    sq = board.sq
+    per_target = {}
+    for frm, to in board.gen_pseudo():
+        victim = sq[to]
+        if victim is None:
+            continue
+        g = PIECE_VALUE[victim[0]]
+        attacker = sq[frm]
+        if attacker is not None and board.attacked(to, -me):
+            g -= PIECE_VALUE[attacker[0]]      # 会被反吃
+        if g > 0 and g > per_target.get(to, 0.0):
+            per_target[to] = g
+    if not per_target:
+        return 0.0
+    gains = sorted(per_target.values(), reverse=True)[:top]
+    weights = (1.0, 0.6, 0.35)
+    return sum(g * w for g, w in zip(gains, weights))
+
+
 def adjust(board, value):
     """把叶子的网络价值往"有子可吃"的方向修正（该节点走子方视角）。"""
-    gain = best_capture_gain(board)
+    gain = threat_gain(board)
     if gain <= 0:
         return value
     return max(-1.0, min(1.0, value + DAMP * min(gain / SCALE, 1.0)))
@@ -52,6 +78,6 @@ def forced_loss(board, mv, margin=1.0):
     captured = board.sq[mv[1]]
     gain = PIECE_VALUE[captured[0]] if captured is not None else 0.0
     board.make(*mv)
-    risk = best_capture_gain(board)      # 对方视角的最好吃子收益
+    risk = threat_gain(board)            # 对方视角能吃到的全部悬子
     board.unmake()
     return risk - gain

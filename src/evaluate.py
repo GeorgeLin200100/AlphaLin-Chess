@@ -18,7 +18,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from xiangqi import (Board, START_FEN, PIECE_VALUE, adjudicate, is_repetition,
+from xiangqi import (Board, START_FEN, PIECE_VALUE, adjudicate, repetition_verdict,
                      RED, BLACK, TYPE_CHARS)
 from nn import Net
 from mcts import search, NO_CAPTURE_DRAW
@@ -119,16 +119,17 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
         if res is not None:
             break
         if board.move_count >= max_ply:
-            res = adjudicate(board)
+            res = 0                      # 封顶判和，不再按子力裁定
             break
         if board.side == net_side:
             # 搜索会把"三次重复""100 步无吃子"判成终局并返回空 visits，
             # 那不是输棋，按规则算和棋/子力裁定，否则静局会被记成败局
-            if is_repetition(board):
-                res = 0
+            rep = repetition_verdict(board)
+            if rep is not None:
+                res = rep          # 0 和棋；±1 单方重复判负
                 break
             if board.move_count - board.last_capture >= NO_CAPTURE_DRAW:
-                res = adjudicate(board)
+                res = 0                  # 长时间无吃子判和
                 break
             visits, _ = search(board, net, sims=sims, safety=True, use_q=use_q)
             if not visits:

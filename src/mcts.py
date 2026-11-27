@@ -6,12 +6,13 @@ import math
 import numpy as np
 
 from xiangqi import (Board, encode_planes, encode_sparse, move_to_index,
-                     adjudicate, is_repetition, RED)
+                     adjudicate, repetition_verdict, RED)
 import quiescence
 
 MAX_PLY = 300
 NO_CAPTURE_DRAW = 50           # 连续 50 手无吃子就收：实测这类长段里双方一兵未动，纯倒腾；
                                # 到点按子力裁定，不给"磨到和棋"的便宜
+MATE_EPS = 0.02                # 将死价值随“离根多远”递减：越早杀越值钱，搜索会更愿意收线
 
 
 class Node:
@@ -38,14 +39,20 @@ def expand(node, board, net, use_q=False):
     """在 board（就是 node 所在局面）上展开。返回该节点走子方视角的价值。"""
     moves = board.legal_moves()
     if not moves:
-        node.terminal, node.tv = True, -1.0        # 将死/困毙
-        return -1.0
-    if is_repetition(board):
-        node.terminal, node.tv = True, 0.0         # 三次重复判和
-        return 0.0
+        # 将死/困毙：离根越远，负得越轻，于是“早点杀”在上层折算成更大的正值
+        tv = -(1.0 - MATE_EPS * min(node.depth, 25))
+        node.terminal, node.tv = True, tv
+        return tv
+    rep = repetition_verdict(board)
+    if rep is not None:
+        # 0 = 双方都在变招判和；±1 = 单方重复，复读的一方判负
+        node.terminal = True
+        node.tv = 0.0 if rep == 0 else (1.0 if rep == board.side else -1.0)
+        return node.tv
     if board.move_count >= MAX_PLY or board.move_count - board.last_capture >= NO_CAPTURE_DRAW:
-        res = adjudicate(board)                    # 子力裁定
-        node.terminal, node.tv = True, (0.0 if res == 0 else (1.0 if res == board.side else -1.0))
+        # 封顶和长时间无吃子一律判和：不给“子力领先就赢”的便宜，
+        # 赢分只剩一条路，就是把对方将死（真实象棋也是这么算的）
+        node.terminal, node.tv = True, 0.0
         return node.tv
 
     idx = np.fromiter((move_to_index(f, t) for f, t in moves),
@@ -80,16 +87,19 @@ def search(board, net, sims=100, c_puct=1.6, dirichlet=0.0, rng=None, use_q=Fals
         return {}, root_val
 
     if safety:
-        # 硬规则过滤器：走完之后对方能白赚 margin 以上子力的着法直接剔除
-        keep = [c for c in root.children
-                if quiescence.forced_loss(b, c.move, safety_margin) < safety_margin]
-        if len(keep) >= 3:
-            dropped = len(root.children) - len(keep)
-            if dropped:
-                root.children = keep
-                tot = sum(c.P for c in root.children) or 1.0
-                for c in root.children:
-                    c.P /= tot
+        # 硬规则过滤器：先算每个候选走完之后“对方能吃到的全部悬子”，
+        # 能白赚 margin 以上的直接剔除；如果全都不合格，就保留损失最小的几个，
+        # 不再像以前那样直接放弃过滤
+        scored = sorted(((quiescence.forced_loss(b, c.move, safety_margin), c)
+                         for c in root.children), key=lambda t: t[0])
+        keep = [c for loss, c in scored if loss < safety_margin]
+        if len(keep) < 3:
+            keep = [c for _, c in scored[:3]]
+        if len(keep) < len(root.children):
+            root.children = keep
+            tot = sum(c.P for c in root.children) or 1.0
+            for c in root.children:
+                c.P /= tot
 
     if force_boost > 1.0:
         for ch in root.children:

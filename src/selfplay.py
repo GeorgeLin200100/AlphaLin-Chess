@@ -9,7 +9,7 @@ import time
 import numpy as np
 
 from xiangqi import (Board, START_FEN, encode_planes, move_to_index,
-                     mirror_move_index, adjudicate, RED, BLACK, is_repetition)
+                     mirror_move_index, adjudicate, repetition_verdict, RED, BLACK)
 from mcts import search
 
 TOP_K = 16
@@ -33,16 +33,17 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
         res = board.result()
         if res is not None:
             break
-        if is_repetition(board):
-            res, adjudicated = 0, True
+        rep = repetition_verdict(board)
+        if rep is not None:
+            res, adjudicated = rep, True
             break
         visits, root_value = search(board, net, sims=sims,
                                     dirichlet=dirichlet if noise else 0.0,
                                     rng=nprng, use_q=use_q, safety=True,
                                     dirichlet_mix=dirichlet_mix)
         if not visits:
-            # 搜索判成终局（无吃子 100 步 / 规则和棋），按子力裁定，不能当输局记
-            res, adjudicated = adjudicate(board), True
+            # 搜索判成终局（封顶 / 长时间无吃子），一律判和
+            res, adjudicated = 0, True
             break
         total = sum(visits.values())
         temp = 1.0 if board.move_count < temp_plies else 0.05
@@ -68,7 +69,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                           "p": {f"{f},{t}": round(n / total, 3) for (f, t), n in top[:5]}})
         board.make(*mv)
     else:
-        res, adjudicated = adjudicate(board), True
+        res, adjudicated = 0, True        # 撞手数上限：判和，不按子力裁定
 
     if not xs:
         return None

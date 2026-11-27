@@ -448,6 +448,44 @@ def is_repetition(board, times=3):
     return board.h_list.count(h) >= times
 
 
+def repetition_verdict(board, window=10, times=3):
+    """同一局面在最近 window 手内第三次出现时给结论（中国象棋的长将/长捉思路）。
+
+    返回 None = 还没触发；0 = 双方都在变招，判和；
+    ±1 = 只有一方在复读（另一方在变），判复读的那一方负。
+
+    判定方法：找出最后三次出现的位置，取相邻两次之间的着法段。两段长度相同、
+    且某一方在两段里走的着法完全一样，就是这一方在单方重复。
+    """
+    hl = board.h_list
+    n = len(hl)
+    if n < times or not hl or hl[-1] != board.h:
+        return None
+    occ = [i for i, x in enumerate(hl) if x == board.h]
+    if len(occ) < times:
+        return None
+    a, b, c = occ[-3], occ[-2], occ[-1]
+    if c - a > window:
+        return None
+    seg1 = board.history[a:b]
+    seg2 = board.history[b:c]
+    if not seg1 or len(seg1) != len(seg2):
+        return 0
+    init = board.side * (-1) ** n           # 第一步是红方走，倒推出初始走子方
+    same = {RED: True, BLACK: True}
+    for k, (m1, m2) in enumerate(zip(seg1, seg2)):
+        mover = init * (-1) ** (a + k)
+        if (m1[0], m1[1]) != (m2[0], m2[1]):
+            same[mover] = False
+    if same[RED] and same[BLACK]:
+        return 0
+    if same[RED]:
+        return -RED
+    if same[BLACK]:
+        return -BLACK
+    return 0
+
+
 def adjudicate(board, margin=1.0):
     """到达步数上限/长期无吃子时的裁定：子力多者胜，势均判和。
 
