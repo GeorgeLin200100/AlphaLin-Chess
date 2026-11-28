@@ -11,12 +11,14 @@ import numpy as np
 from xiangqi import (Board, START_FEN, encode_planes, move_to_index,
                      mirror_move_index, adjudicate, repetition_verdict, resign_verdict,
                      RED, BLACK)
-from mcts import search, RESIGN_LEAD, REP_DRAW_MIN_GAP
+from mcts import search, RESIGN_LEAD, REP_DRAW_MIN_GAP, CONTEMPT
 
 TOP_K = 16
 # 自博弈落子时，不许把棋局带回最近 N 手里出现过的局面（0 = 关闭）。
 # 这是探索约束，不是规则：只限制"怎么产生样本"，不改变"什么算赢"。
 NO_REPEAT_PLIES = int(os.environ.get("NO_REPEAT_PLIES", 0))
+# 和棋样本的价值权重：0 = 不进价值训练（旧口径），1 = 照常计入（z 记 −CONTEMPT）
+DRAW_VW = float(os.environ.get("DRAW_VW", 0))
 MAX_PLY = 300
 MIRROR_TABLE = np.array([mirror_move_index(i) for i in range(90 * 90)], dtype=np.int32)
 
@@ -66,6 +68,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                 board.unmake()
                 if hh not in seen:
                     keep.append(m)
+            keep = [m for m in keep if visits[m] > 0]     # 只保留真有访问数的
             if keep and len(keep) < len(moves):
                 for m in moves:
                     if m not in keep:
@@ -99,7 +102,8 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     if not xs:
         return None
 
-    z = 0.0 if res == 0 else (1.0 if res == RED else -1.0)
+    # 和棋在价值目标里记 −CONTEMPT（双方对称），等于"和棋略差于继续下"
+    z = -CONTEMPT if res == 0 else (1.0 if res == RED else -1.0)
     X = np.stack(xs)                                    # (n, 1260) uint8
     pi_idx = np.asarray(pi_idx, dtype=np.int32)
     pi_p = np.asarray(pi_p, dtype=np.float32)
@@ -122,8 +126,10 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     pim = MIRROR_TABLE[pi_idx]
 
     # 判和（双方重复 / 封顶）不给价值梯度；单方重复判负是真胜负，照常计入
-    vw_zero = adjudicated and res == 0
-    VW = np.zeros(len(xs), dtype=np.float32) if vw_zero else np.ones(len(xs), dtype=np.float32)
+    if adjudicated and res == 0:
+        VW = np.full(len(xs), DRAW_VW, dtype=np.float32)     # 和棋：按 DRAW_VW 决定是否进价值
+    else:
+        VW = np.ones(len(xs), dtype=np.float32)
     meta = {"result": res, "plies": len(xs), "moves": moves_log,
             "adjudicated": adjudicated, "tilt": float(tilt), "reason": reason}
     return (X, pi_idx, pi_p, z_final, Xm, pim, VW), meta

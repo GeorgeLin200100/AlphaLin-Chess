@@ -18,6 +18,8 @@ NO_CAPTURE_DRAW = 50
 RESIGN_LEAD = float(os.environ.get("RESIGN_LEAD", 0))
 # 子力差距达到这个值时不判"双方倒腾和棋"，棋继续下；0 = 关闭
 REP_DRAW_MIN_GAP = float(os.environ.get("REP_DRAW_MIN_GAP", 0))
+# 和棋的"轻视分"：终局判和时按 −CONTEMPT 记（双方对称），逼搜索别轻易收和
+CONTEMPT = float(os.environ.get("CONTEMPT", 0))
 MATE_EPS = 0.02                # 将死价值随“离根多远”递减：越早杀越值钱，搜索会更愿意收线
 
 
@@ -53,13 +55,13 @@ def expand(node, board, net, use_q=False):
     if rep is not None:
         # 0 = 双方都在变招判和；±1 = 单方重复，复读的一方判负
         node.terminal = True
-        node.tv = 0.0 if rep == 0 else (1.0 if rep == board.side else -1.0)
+        node.tv = -CONTEMPT if rep == 0 else (1.0 if rep == board.side else -1.0)
         return node.tv
     if board.move_count >= MAX_PLY or board.move_count - board.last_capture >= NO_CAPTURE_DRAW:
         # 封顶和长时间无吃子：默认判和；开了 RESIGN_LEAD 时，悬殊局面判领先方胜
         res = resign_verdict(board, RESIGN_LEAD)
         node.terminal = True
-        node.tv = 0.0 if res == 0 else (1.0 if res == board.side else -1.0)
+        node.tv = (-CONTEMPT if res == 0 else (1.0 if res == board.side else -1.0))
         return node.tv
 
     idx = np.fromiter((move_to_index(f, t) for f, t in moves),
