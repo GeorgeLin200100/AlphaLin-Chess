@@ -204,14 +204,56 @@ class ConvNet:
             self._adam(name, g, lr, weight_decay)
         return lp, lv
 
+    def train_value(self, x, z, lr=2e-3):
+        """只训价值（子力热启动用）：策略头不参与，梯度也不回传到它的权重。"""
+        self.t += 1
+        B = x.shape[0]
+        xb = np.ascontiguousarray(x, dtype=np.float32).reshape(B, N_PLANES, H, W)
+        h, cache = self._trunk(xb)
+        logits, val, hc = self._heads(h)
+        pfm, ptm, vc, g1, k1 = hc
+        loss = float(((val - z.reshape(-1, 1)) ** 2).mean())
+        dv = 2 * (val - z.reshape(-1, 1)) * (1 - val ** 2) / B
+        dW_v2 = k1.T @ dv
+        db_v2 = dv.sum(0)
+        dk1 = dv @ self.p["v2_W"].T
+        dg1 = dk1 * (g1 > 0)
+        dW_v1 = vc.T @ dg1
+        db_v1 = dg1.sum(0)
+        dvc = (dg1 @ self.p["v1_W"].T).reshape(B, HEAD_CH, 10, 9)
+        dW_vc = np.einsum("bohw,bchw->oc", dvc, h, optimize=True)
+        dh = np.einsum("oc,bohw->bchw", self.p["vc_W"], dvc, optimize=True)
+        dh3 = dh.reshape(B, CH, H * W)
+        for k in reversed(range(BLOCKS)):
+            c1, z1, c2, z2, s = cache[k + 1]
+            ds = dh3 * (s > 0)
+            dW2 = np.einsum("bol,bcl->oc", ds, c2, optimize=True)
+            db2 = ds.sum((0, 2))
+            da1 = _col2im(np.einsum("oc,bol->bcl", self.p[f"b{k}_W2"], ds, optimize=True), CH)
+            dz1 = da1.reshape(B, CH, H * W) * (z1 > 0)
+            dW1 = np.einsum("bol,bcl->oc", dz1, c1, optimize=True)
+            db1 = dz1.sum((0, 2))
+            dhin = np.einsum("oc,bol->bcl", self.p[f"b{k}_W1"], dz1, optimize=True)
+            dh3 = ds + _col2im(dhin, CH).reshape(B, CH, H * W)
+            for name, g in ((f"b{k}_W1", dW1), (f"b{k}_b1", db1),
+                            (f"b{k}_W2", dW2), (f"b{k}_b2", db2)):
+                self._adam(name, g, lr, 0.0)
+        cols, z0 = cache[0]
+        dz0 = dh3 * (z0 > 0)
+        self._adam("in_W", np.einsum("bol,bcl->oc", dz0, cols, optimize=True), lr, 0.0)
+        self._adam("in_b", dz0.sum((0, 2)), lr, 0.0)
+        for name, g in (("vc_W", dW_vc), ("v1_W", dW_v1), ("v1_b", db_v1),
+                        ("v2_W", dW_v2), ("v2_b", db_v2)):
+            self._adam(name, g, lr, 0.0)
+        return loss
+
     # ------------------------------------------------------------ 存取
     def copy_from(self, other):
         for k in self.p:
             self.p[k][...] = other.p[k]
 
     def save(self, path):
-        real = path[:-8] + ".npz" if path.endswith(".tmp.npz") else path
-        np.savez(real, **self.p)
+        np.savez(path, **self.p)
 
     @classmethod
     def load(cls, path):

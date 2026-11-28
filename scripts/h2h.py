@@ -14,6 +14,8 @@ import random
 import sys
 import time
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -66,8 +68,16 @@ def main():
     ap.add_argument("--max-ply", type=int, default=160)
     args = ap.parse_args()
 
-    net_a = Net.load(args.a)
-    net_b = Net.load(args.b)
+    def load_any(path):
+        """按权重文件自己判断架构：有 in_W 就是卷积，否则全连接。"""
+        d = np.load(path)
+        if "in_W" in d.files:
+            from nn_conv_np import ConvNet
+            return ConvNet.load(path)
+        return Net.load(path)
+
+    net_a = load_any(args.a)
+    net_b = load_any(args.b)
     rows, t0 = [], time.time()
     for si in range(args.sets):
         lines = make_openings(n_lines=args.lines, plies=4, seed=SEEDS[si])
