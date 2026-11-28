@@ -67,7 +67,9 @@ class ConvNet:
         p["vc_W"] = he(CH, (HEAD_CH, CH))
         p["v1_W"] = he(HEAD_CH * 90, (HEAD_CH * 90, VAL_FC))
         p["v1_b"] = np.zeros(VAL_FC, np.float32)
-        p["v2_W"] = he(VAL_FC, (VAL_FC, 1))
+        # 最后一层必须小初始化：它接的是 4320 个全正激活，He 初始化会把输出直接推到
+        # tanh 的饱和区，饱和后梯度为 0，价值头就永远学不回来了
+        p["v2_W"] = (rng.standard_normal((VAL_FC, 1)) * 0.01).astype(np.float32)
         p["v2_b"] = np.zeros(1, np.float32)
         self.p = p
         self.m = {k: np.zeros_like(v) for k, v in p.items()}
@@ -102,10 +104,13 @@ class ConvNet:
         ptm = np.einsum("oc,bchw->bohw", self.p["pt_W"], h, optimize=True).reshape(B, HEAD_CH, 90)
         logits = np.einsum("bhi,bhj->bij", pfm, ptm, optimize=True).reshape(B, N_POL)
         vc = np.einsum("oc,bchw->bohw", self.p["vc_W"], h, optimize=True).reshape(B, HEAD_CH * 90)
-        g1 = vc @ self.p["v1_W"] + self.p["v1_b"]
+        mu = vc.mean(axis=1, keepdims=True)
+        sd = vc.std(axis=1, keepdims=True) + 1e-5
+        vcn = (vc - mu) / sd                      # 逐样本标准化，防止常数项把 tanh 打饱和
+        g1 = vcn @ self.p["v1_W"] + self.p["v1_b"]
         k1 = np.maximum(g1, 0)
         val = np.tanh(k1 @ self.p["v2_W"] + self.p["v2_b"])
-        return logits, val, (pfm, ptm, vc, g1, k1)
+        return logits, val, (pfm, ptm, vc, vcn, sd, g1, k1)
 
     def forward(self, x):
         self.net_mode = "eval"
@@ -139,7 +144,7 @@ class ConvNet:
         xb = np.ascontiguousarray(x, dtype=np.float32).reshape(B, N_PLANES, H, W)
         h, cache = self._trunk(xb)
         logits, val, hc = self._heads(h)
-        pfm, ptm, vc, g1, k1 = hc
+        pfm, ptm, vc, vcn, sd, g1, k1 = hc
 
         # ---- 策略
         lg = logits - logits.max(axis=1, keepdims=True)
@@ -169,9 +174,12 @@ class ConvNet:
         db_v2 = dv.sum(0)
         dk1 = dv @ self.p["v2_W"].T
         dg1 = dk1 * (g1 > 0)
-        dW_v1 = vc.T @ dg1
+        dW_v1 = vcn.T @ dg1
         db_v1 = dg1.sum(0)
-        dvc = (dg1 @ self.p["v1_W"].T).reshape(B, HEAD_CH, 10, 9)
+        dvcn = dg1 @ self.p["v1_W"].T
+        dvc = (dvcn - dvcn.mean(axis=1, keepdims=True)
+               - vcn * (dvcn * vcn).mean(axis=1, keepdims=True)) / sd     # 标准化层的反向
+        dvc = dvc.reshape(B, HEAD_CH, 10, 9)
         dW_vc = np.einsum("bohw,bchw->oc", dvc, h, optimize=True)
         dh = dh + np.einsum("oc,bohw->bchw", self.p["vc_W"], dvc, optimize=True)
 
@@ -211,16 +219,19 @@ class ConvNet:
         xb = np.ascontiguousarray(x, dtype=np.float32).reshape(B, N_PLANES, H, W)
         h, cache = self._trunk(xb)
         logits, val, hc = self._heads(h)
-        pfm, ptm, vc, g1, k1 = hc
+        pfm, ptm, vc, vcn, sd, g1, k1 = hc
         loss = float(((val - z.reshape(-1, 1)) ** 2).mean())
         dv = 2 * (val - z.reshape(-1, 1)) * (1 - val ** 2) / B
         dW_v2 = k1.T @ dv
         db_v2 = dv.sum(0)
         dk1 = dv @ self.p["v2_W"].T
         dg1 = dk1 * (g1 > 0)
-        dW_v1 = vc.T @ dg1
+        dW_v1 = vcn.T @ dg1
         db_v1 = dg1.sum(0)
-        dvc = (dg1 @ self.p["v1_W"].T).reshape(B, HEAD_CH, 10, 9)
+        dvcn = dg1 @ self.p["v1_W"].T
+        dvc = (dvcn - dvcn.mean(axis=1, keepdims=True)
+               - vcn * (dvcn * vcn).mean(axis=1, keepdims=True)) / sd     # 标准化层的反向
+        dvc = dvc.reshape(B, HEAD_CH, 10, 9)
         dW_vc = np.einsum("bohw,bchw->oc", dvc, h, optimize=True)
         dh = np.einsum("oc,bohw->bchw", self.p["vc_W"], dvc, optimize=True)
         dh3 = dh.reshape(B, CH, H * W)
