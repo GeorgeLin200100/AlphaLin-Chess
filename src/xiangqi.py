@@ -448,7 +448,29 @@ def is_repetition(board, times=3):
     return board.h_list.count(h) >= times
 
 
-def repetition_verdict(board, window=10, times=3):
+def material_diff(board):
+    """红方视角的子力差（正 = 红多子）。"""
+    s = 0.0
+    for piece in board.sq:
+        if piece is not None:
+            s += PIECE_VALUE[piece[0]] * piece[1]
+    return s
+
+
+def resign_verdict(board, lead=5.0):
+    """规则把棋收掉时，用"悬殊就该认输"给结果：返回 0（和）或 ±1（红方视角）。
+
+    只在大差距时触发，相当于人早就投子认负的局面；差距小的一律当和。
+    """
+    if not lead:
+        return 0
+    d = material_diff(board)
+    if abs(d) < lead:
+        return 0
+    return RED if d > 0 else BLACK
+
+
+def repetition_verdict(board, window=10, times=3, min_gap_for_draw=0.0):
     """同一局面在最近 window 手内第三次出现时给结论（中国象棋的长将/长捉思路）。
 
     返回 None = 还没触发；0 = 双方都在变招，判和；
@@ -478,6 +500,9 @@ def repetition_verdict(board, window=10, times=3):
         if (m1[0], m1[1]) != (m2[0], m2[1]):
             same[mover] = False
     if same[RED] and same[BLACK]:
+        # 子力差距很大时，不让"双方一起倒腾"变成和棋：赢定的一方必须真去收线
+        if min_gap_for_draw and abs(material_diff(board)) >= min_gap_for_draw:
+            return None
         return 0
     if same[RED]:
         return -RED

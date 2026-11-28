@@ -3,15 +3,21 @@
 单线程；每节点成本 ≈ 合法着法生成(~150us) + 网络(~10us)。
 """
 import math
+import os
+
 import numpy as np
 
 from xiangqi import (Board, encode_planes, encode_sparse, move_to_index,
-                     adjudicate, repetition_verdict, RED)
+                     adjudicate, repetition_verdict, resign_verdict, RED)
 import quiescence
 
 MAX_PLY = 300
-NO_CAPTURE_DRAW = 50           # 连续 50 手无吃子就收：实测这类长段里双方一兵未动，纯倒腾；
-                               # 到点按子力裁定，不给"磨到和棋"的便宜
+# 连续 50 手无吃子就收：这类长段里双方一兵未动，纯倒腾
+NO_CAPTURE_DRAW = 50
+# 悬殊局面被规则收掉时判领先方胜（相当于认输）；0 = 关闭
+RESIGN_LEAD = float(os.environ.get("RESIGN_LEAD", 0))
+# 子力差距达到这个值时不判"双方倒腾和棋"，棋继续下；0 = 关闭
+REP_DRAW_MIN_GAP = float(os.environ.get("REP_DRAW_MIN_GAP", 0))
 MATE_EPS = 0.02                # 将死价值随“离根多远”递减：越早杀越值钱，搜索会更愿意收线
 
 
@@ -43,16 +49,17 @@ def expand(node, board, net, use_q=False):
         tv = -(1.0 - MATE_EPS * min(node.depth, 25))
         node.terminal, node.tv = True, tv
         return tv
-    rep = repetition_verdict(board)
+    rep = repetition_verdict(board, min_gap_for_draw=REP_DRAW_MIN_GAP)
     if rep is not None:
         # 0 = 双方都在变招判和；±1 = 单方重复，复读的一方判负
         node.terminal = True
         node.tv = 0.0 if rep == 0 else (1.0 if rep == board.side else -1.0)
         return node.tv
     if board.move_count >= MAX_PLY or board.move_count - board.last_capture >= NO_CAPTURE_DRAW:
-        # 封顶和长时间无吃子一律判和：不给“子力领先就赢”的便宜，
-        # 赢分只剩一条路，就是把对方将死（真实象棋也是这么算的）
-        node.terminal, node.tv = True, 0.0
+        # 封顶和长时间无吃子：默认判和；开了 RESIGN_LEAD 时，悬殊局面判领先方胜
+        res = resign_verdict(board, RESIGN_LEAD)
+        node.terminal = True
+        node.tv = 0.0 if res == 0 else (1.0 if res == board.side else -1.0)
         return node.tv
 
     idx = np.fromiter((move_to_index(f, t) for f, t in moves),

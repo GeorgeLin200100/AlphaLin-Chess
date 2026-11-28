@@ -9,8 +9,9 @@ import time
 import numpy as np
 
 from xiangqi import (Board, START_FEN, encode_planes, move_to_index,
-                     mirror_move_index, adjudicate, repetition_verdict, RED, BLACK)
-from mcts import search
+                     mirror_move_index, adjudicate, repetition_verdict, resign_verdict,
+                     RED, BLACK)
+from mcts import search, RESIGN_LEAD, REP_DRAW_MIN_GAP
 
 TOP_K = 16
 MAX_PLY = 300
@@ -37,7 +38,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
         if res is not None:
             reason = 0
             break
-        rep = repetition_verdict(board)
+        rep = repetition_verdict(board, min_gap_for_draw=REP_DRAW_MIN_GAP)
         if rep is not None:
             res, adjudicated = rep, True
             reason = 3 if rep == 0 else 4
@@ -47,8 +48,8 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                                     rng=nprng, use_q=use_q, safety=True,
                                     dirichlet_mix=dirichlet_mix)
         if not visits:
-            # 搜索判成终局（封顶 / 长时间无吃子），一律判和
-            res, adjudicated = 0, True
+            # 搜索判成终局（封顶 / 长时间无吃子）：默认判和，悬殊时判领先方胜
+            res, adjudicated = resign_verdict(board, RESIGN_LEAD), True
             reason = 2
             break
         total = sum(visits.values())
@@ -75,7 +76,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                           "p": {f"{f},{t}": round(n / total, 3) for (f, t), n in top[:5]}})
         board.make(*mv)
     else:
-        res, adjudicated = 0, True        # 撞手数上限：判和，不按子力裁定
+        res, adjudicated = resign_verdict(board, RESIGN_LEAD), True   # 撞上限：默认和，悬殊判胜
         reason = 1
 
     if not xs:
