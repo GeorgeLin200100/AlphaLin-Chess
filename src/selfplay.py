@@ -19,6 +19,9 @@ TOP_K = 16
 NO_REPEAT_PLIES = int(os.environ.get("NO_REPEAT_PLIES", 0))
 # 和棋样本的价值权重：0 = 不进价值训练（旧口径），1 = 照常计入（z 记 −CONTEMPT）
 DRAW_VW = float(os.environ.get("DRAW_VW", 0))
+# 同一着法在最近 N 手内不许重复（0 = 关闭）。局面禁令抓不到"子来回摆"
+# 这种倒腾——中间夹着对方走子，每次局面都不同，所以需要着法级的禁令。
+NO_MOVE_REPEAT_PLIES = int(os.environ.get("NO_MOVE_REPEAT_PLIES", 0))
 MAX_PLY = 300
 MIRROR_TABLE = np.array([mirror_move_index(i) for i in range(90 * 90)], dtype=np.int32)
 
@@ -68,6 +71,11 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                 board.unmake()
                 if hh not in seen:
                     keep.append(m)
+            if NO_MOVE_REPEAT_PLIES and len(keep) > 1:
+                recent = {(h[0], h[1]) for h in board.history[-NO_MOVE_REPEAT_PLIES:]}
+                fresh = [m for m in keep if m not in recent]
+                if fresh:                                  # 全都被禁就作罢
+                    keep = fresh
             keep = [m for m in keep if visits[m] > 0]     # 只保留真有访问数的
             if keep and len(keep) < len(moves):
                 for m in moves:
