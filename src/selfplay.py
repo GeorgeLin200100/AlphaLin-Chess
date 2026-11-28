@@ -29,13 +29,18 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     xs, pi_idx, pi_p, z_root = [], [], [], []
     moves_log = []
     adjudicated = False
+    # 终止原因单独记下来（0 将死 / 1 封顶 / 2 无吃子 / 3 双方重复和 / 4 单方重复负）
+    # 之前只存了 (结果, 手数, 倾斜量)，查"真将死比例"时把倾斜量当成了裁定标志，读数全错
+    reason = 1
     while board.move_count < max_ply:
         res = board.result()
         if res is not None:
+            reason = 0
             break
         rep = repetition_verdict(board)
         if rep is not None:
             res, adjudicated = rep, True
+            reason = 3 if rep == 0 else 4
             break
         visits, root_value = search(board, net, sims=sims,
                                     dirichlet=dirichlet if noise else 0.0,
@@ -44,6 +49,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
         if not visits:
             # 搜索判成终局（封顶 / 长时间无吃子），一律判和
             res, adjudicated = 0, True
+            reason = 2
             break
         total = sum(visits.values())
         temp = 1.0 if board.move_count < temp_plies else 0.05
@@ -70,6 +76,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
         board.make(*mv)
     else:
         res, adjudicated = 0, True        # 撞手数上限：判和，不按子力裁定
+        reason = 1
 
     if not xs:
         return None
@@ -100,7 +107,7 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
     vw_zero = adjudicated and res == 0
     VW = np.zeros(len(xs), dtype=np.float32) if vw_zero else np.ones(len(xs), dtype=np.float32)
     meta = {"result": res, "plies": len(xs), "moves": moves_log,
-            "adjudicated": adjudicated, "tilt": float(tilt)}
+            "adjudicated": adjudicated, "tilt": float(tilt), "reason": reason}
     return (X, pi_idx, pi_p, z_final, Xm, pim, VW), meta
 
 
@@ -110,6 +117,7 @@ def save_game(path_dir, gid, payload, meta):
     final = os.path.join(path_dir, f"{gid}.npz")
     np.savez_compressed(tmp, X=X, pi_idx=pi_idx, pi_p=pi_p, Z=z, VW=vw,
                         Xm=Xm, pim=pim,
-                        meta=np.array([meta["result"], meta["plies"], meta.get("tilt", 0.0)]))
+                        meta=np.array([meta["result"], meta["plies"],
+                                       meta.get("tilt", 0.0), meta.get("reason", -1)]))
     os.replace(tmp, final)
     return final
