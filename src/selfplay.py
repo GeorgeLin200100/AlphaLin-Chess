@@ -14,6 +14,9 @@ from xiangqi import (Board, START_FEN, encode_planes, move_to_index,
 from mcts import search, RESIGN_LEAD, REP_DRAW_MIN_GAP
 
 TOP_K = 16
+# 自博弈落子时，不许把棋局带回最近 N 手里出现过的局面（0 = 关闭）。
+# 这是探索约束，不是规则：只限制"怎么产生样本"，不改变"什么算赢"。
+NO_REPEAT_PLIES = int(os.environ.get("NO_REPEAT_PLIES", 0))
 MAX_PLY = 300
 MIRROR_TABLE = np.array([mirror_move_index(i) for i in range(90 * 90)], dtype=np.int32)
 
@@ -52,9 +55,23 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
             res, adjudicated = resign_verdict(board, RESIGN_LEAD), True
             reason = 2
             break
-        total = sum(visits.values())
         temp = 1.0 if board.move_count < temp_plies else 0.05
         moves = list(visits.keys())
+        if NO_REPEAT_PLIES and len(moves) > 1:
+            seen = set(board.h_list[-NO_REPEAT_PLIES:])
+            keep = []
+            for m in moves:
+                board.make(*m)
+                hh = board.h
+                board.unmake()
+                if hh not in seen:
+                    keep.append(m)
+            if keep and len(keep) < len(moves):
+                for m in moves:
+                    if m not in keep:
+                        visits[m] = 0.0        # 目标里也置零，别教网络去走回头路
+                moves = keep
+        total = sum(visits[m] for m in moves)
         counts = np.array([visits[m] for m in moves], dtype=np.float64)
         if temp <= 1e-3:
             mv = moves[int(counts.argmax())]
