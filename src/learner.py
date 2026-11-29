@@ -109,29 +109,30 @@ class Learner:
             self.log(f"续训：预热 buffer {len(self.buffer)} 条（{len(files)} 个旧队列文件已标记消费）")
 
 
-    def publish(self):
-        """保存并校验后再替换。校验不过就保留上一版，宁可少一次发布，
+    def save_verified(self, net, path):
+        """保存并校验后再替换。校验不过就保留上一版：宁可少一次发布，
         也不能把截断的文件当成新权重发出去。"""
-        tmp = self.a.model + ".tmp.npz"
-        ok = False
+        tmp = path + ".tmp.npz"
         for attempt in range(3):
             try:
-                self.net.save(tmp)
+                net.save(tmp)
                 d = np.load(tmp)
-                missing = [k for k in self.net.p if k not in d.files]
+                missing = [k for k in net.p if k not in d.files]
                 if missing:
                     raise ValueError(f"缺成员 {missing[:4]}")
                 for k in d.files:            # 逐成员读一遍，截断会在这里暴露
                     _ = d[k]
-                ok = True
-                break
+                os.replace(tmp, path)
+                return True
             except Exception as e:
-                self.log(f"发布校验失败（第 {attempt + 1} 次）：{e!r}")
+                self.log(f"保存校验失败 {os.path.basename(path)}（第 {attempt + 1} 次）：{e!r}")
                 time.sleep(1)
-        if not ok:
-            self.log("发布失败：保留上一版权重，不替换")
+        self.log(f"保存失败：{os.path.basename(path)} 保持原样")
+        return False
+
+    def publish(self):
+        if not self.save_verified(self.net, self.a.model):
             return
-        os.replace(tmp, self.a.model)
         self.pub = getattr(self, "pub", 0) + 1
         if self.pub % 10 == 0:
             snap = os.path.join(os.path.dirname(self.a.model), "snapshots")
@@ -200,7 +201,7 @@ class Learner:
         def on_term(signum, frame):
             self.log(f"信号 {signum}，保存退出")
             self.publish()
-            self.best.save(os.path.join(self.a.run, "best.npz"))
+            self.save_verified(self.best, os.path.join(self.a.run, "best.npz"))
             raise SystemExit(0)
         signal.signal(signal.SIGTERM, on_term)
         signal.signal(signal.SIGINT, on_term)
