@@ -74,17 +74,23 @@ def main():
     ap.add_argument("--nodes", type=int, default=0,
                     help=">0 时按固定节点数走；可复现，建议用它替代 movetime")
     ap.add_argument("--skip-greedy", action="store_true", help="只跑引擎（贪心已经单独跑过时用）")
+    ap.add_argument("--eng", default="", help="引擎路径（默认 Fairy-Stockfish）")
+    ap.add_argument("--variant", default="xiangqi", help="UCI 变体名（皮卡鱼用 xiangqi）")
     args = ap.parse_args()
 
     net = Net.load(args.ckpt)
     label = args.label or os.path.basename(os.path.dirname(args.ckpt))
 
     skills = [int(s) for s in str(args.skills).split(",") if str(s).strip() != ""]
-    eng_cfg = {"movetime": args.movetime, "nodes": args.nodes, "skill": skills[0]}
+    eng_cfg = {"movetime": args.movetime, "nodes": args.nodes, "skill": skills[0],
+               "variant": args.variant}
+    if args.eng:
+        eng_cfg["path"] = args.eng
     if args.elo:
         eng_cfg["elo"] = args.elo
 
-    out = {"label": label, "ckpt": args.ckpt, "t": time.strftime("%Y-%m-%d %H:%M:%S"),
+    ename = ("Pikafish" if "pikafish" in args.eng.lower() else "Fairy-Stockfish") if args.eng else "Fairy-Stockfish"
+    out = {"label": label, "ckpt": args.ckpt, "engine": ename, "t": time.strftime("%Y-%m-%d %H:%M:%S"),
            "sims": args.sims, "max_ply": args.max_ply, "elo": args.elo,
            "skills": skills, "movetime": args.movetime, "matches": []}
 
@@ -93,9 +99,9 @@ def main():
         cfg = None if opp == "greedy" else dict(eng_cfg, skill=sk)
         r = run_match(net, opp, args, cfg)
         r["desc"] = ("一步贪心" if opp == "greedy"
-                     else (f"Fairy-Stockfish(elo={args.elo})" if args.elo
-                           else (f"Fairy-Stockfish(skill={sk}, {args.nodes} nodes)"
-                                 if args.nodes else f"Fairy-Stockfish(skill={sk}, {args.movetime}ms)")))
+                     else (f"{ename}(elo={args.elo})" if args.elo
+                           else (f"{ename}(skill={sk}, {args.nodes} nodes)"
+                                 if args.nodes else f"{ename}(skill={sk}, {args.movetime}ms)")))
         out["matches"].append(r)
         print(f"  {r['desc']}: {r['win']}胜 {r['draw']}和 {r['loss']}负  "
               f"得分 {r['score']:.4f}  中位 {r['plies_median']} 手  "

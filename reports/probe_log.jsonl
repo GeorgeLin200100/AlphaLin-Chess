@@ -17,3 +17,5 @@
 {"t": "2026-11-29 22:03:20", "ckpt": "runs/conv9/model.npz", "brier": 0.6706, "base": 1.0, "spread": 0.4486, "up": 0.2121, "down": -0.2364, "ladder": [-0.293, -0.03, 0.004, -0.009, 0.273], "seconds": 1.2}
 {"t": "2026-11-29 22:24:20", "ckpt": "runs/conv9/model.npz", "brier": 0.7855, "base": 1.0, "spread": 0.2841, "up": 0.2968, "down": 0.0127, "ladder": [-0.115, 0.09, 0.202, 0.181, 0.396], "seconds": 1.1}
 {"t": "2026-11-29 22:49:15", "ckpt": "runs/conv9/model_repaired.npz", "brier": 0.7277, "base": 1.0, "spread": 0.3693, "up": 0.1539, "down": -0.2154, "ladder": [-0.275, -0.055, -0.026, -0.028, 0.237], "seconds": 0.5}
+{"t": "2026-11-29 23:05:35", "ckpt": "runs/conv9b/model.npz", "brier": 0.7531, "base": 1.0, "spread": 0.2881, "up": 0.2789, "down": -0.0092, "ladder": [-0.027, 0.143, 0.137, 0.12, 0.294], "seconds": 0.8}
+{"t": "2026-11-29 23:26:35", "ckpt": "runs/conv9b/model.npz", "brier": 0.699, "base": 1.0, "spread": 0.388, "up": 0.1702, "down": -0.2178, "ladder": [-0.258, -0.043, -0.024, -0.048, 0.214], "seconds": 1.0}

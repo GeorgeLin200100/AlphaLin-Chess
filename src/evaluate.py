@@ -35,8 +35,9 @@ def move_to_iccs(frm, to):
 
 class UciEngine:
     def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0, nodes=0):
+        # cwd 设成引擎所在目录：Pikafish 的 EvalFile 是相对路径 pikafish.nnue
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  text=True, bufsize=1)
+                                  text=True, bufsize=1, cwd=os.path.dirname(os.path.abspath(path)) or None)
         self._cmd("uci")
         self._cmd(f"setoption name UCI_Variant value {variant}")
         if elo:
