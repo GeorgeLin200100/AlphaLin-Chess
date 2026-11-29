@@ -57,7 +57,32 @@ def material(X):
     return out
 
 
-def load_net(ckpt):
+def load_net(ckpt, tries=8):
+    """把权重先快照到临时文件再读：learner 每轮都会原子替换 model.npz，
+    直接按路径惰性读 zip 成员偶尔会撞上半写状态（BadZipFile）。"""
+    import shutil
+    import tempfile
+    snap = os.path.join(tempfile.gettempdir(), f"probe_ckpt_{os.getpid()}.npz")
+    last = None
+    for k in range(tries):
+        try:
+            shutil.copyfile(ckpt, snap)
+            d = np.load(snap)
+            _ = d.files                      # 触发中央目录解析，尽早暴露坏文件
+            if "in_W" in d.files:
+                from nn_conv_np import ConvNet
+                net = ConvNet.load(snap)
+            else:
+                from nn import Net
+                net = Net.load(snap)
+            return net
+        except Exception as e:               # 撞上替换瞬间就退后重试
+            last = e
+            time.sleep(3)
+    raise last
+
+
+def _unused_load_net(ckpt):
     d = np.load(ckpt)
     if "in_W" in d.files:
         from nn_conv_np import ConvNet

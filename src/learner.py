@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import random
+import shutil
 import signal
 import sys
 import time
@@ -109,9 +110,33 @@ class Learner:
 
 
     def publish(self):
+        """保存并校验后再替换。校验不过就保留上一版，宁可少一次发布，
+        也不能把截断的文件当成新权重发出去。"""
         tmp = self.a.model + ".tmp.npz"
-        self.net.save(tmp)
+        ok = False
+        for attempt in range(3):
+            try:
+                self.net.save(tmp)
+                d = np.load(tmp)
+                missing = [k for k in self.net.p if k not in d.files]
+                if missing:
+                    raise ValueError(f"缺成员 {missing[:4]}")
+                for k in d.files:            # 逐成员读一遍，截断会在这里暴露
+                    _ = d[k]
+                ok = True
+                break
+            except Exception as e:
+                self.log(f"发布校验失败（第 {attempt + 1} 次）：{e!r}")
+                time.sleep(1)
+        if not ok:
+            self.log("发布失败：保留上一版权重，不替换")
+            return
         os.replace(tmp, self.a.model)
+        self.pub = getattr(self, "pub", 0) + 1
+        if self.pub % 10 == 0:
+            snap = os.path.join(os.path.dirname(self.a.model), "snapshots")
+            os.makedirs(snap, exist_ok=True)
+            shutil.copyfile(self.a.model, os.path.join(snap, f"model_{self.pub:03d}.npz"))
 
     # ---------------------------------------------------------------- 训练
     def train(self):
