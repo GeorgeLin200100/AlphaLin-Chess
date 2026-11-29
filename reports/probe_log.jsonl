@@ -1,0 +1,5 @@
+{"t": "2026-11-29 18:23:22", "ckpt": "runs/conv4/model.npz", "brier": 1.8, "base": 1.0, "spread": 0.0, "up": 1.0, "down": 1.0, "ladder": [1.0, 1.0, 1.0, 1.0, 1.0], "seconds": 1.5}
+{"t": "2026-11-29 18:23:24", "ckpt": "runs/conv7/model.npz", "brier": 0.8649, "base": 1.0, "spread": 0.1535, "up": 0.1188, "down": -0.0347, "ladder": [-0.107, 0.02, 0.044, 0.038, 0.171], "seconds": 1.2}
+{"t": "2026-11-29 18:23:26", "ckpt": "runs/conv8/model.npz", "brier": 0.6973, "base": 1.0, "spread": 0.4131, "up": 0.1663, "down": -0.2468, "ladder": [-0.311, -0.071, -0.047, -0.063, 0.264], "seconds": 1.3}
+{"t": "2026-11-29 18:23:27", "ckpt": "runs/conv9/model.npz", "brier": 0.7584, "base": 1.0, "spread": 0.3273, "up": 0.2504, "down": -0.0769, "ladder": [-0.186, 0.002, 0.108, 0.121, 0.329], "seconds": 1.3}
+{"t": "2026-11-29 18:23:47", "ckpt": "runs/conv9/model.npz", "brier": 0.7584, "base": 1.0, "spread": 0.3273, "up": 0.2504, "down": -0.0769, "ladder": [-0.186, 0.002, 0.108, 0.121, 0.329], "seconds": 1.2}
