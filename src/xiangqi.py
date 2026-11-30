@@ -203,30 +203,32 @@ class Board:
                 if sq[(ky2 + ly) * 9 + (kx2 + lx)] is None:   # 马腿没被塞
                     return True
 
-        # 兵/卒
+        # 兵/卒：红兵朝 y+1 走，所以攻击它上方的格；黑卒朝 y-1 走，攻击它下方的格。
+        # 攻击者相对目标格的方向别弄反（曾经反了，导致兵将军完全看不见）。
         if by_side == RED:
-            # 红兵向上走，能吃它上方的目标，过河后还能横吃
-            if ky + 1 <= 9:
-                p = sq[(ky + 1) * 9 + kx]
+            ay = ky - 1                       # 红兵在目标格下方一格
+            if ay >= 0:
+                p = sq[ay * 9 + kx]
                 if p is not None and p[0] == PAWN and p[1] == RED:
                     return True
-            if ky >= 5:   # 红兵已过河（在 y>=5）
+            if ay >= 5:                       # 红兵过河后能横吃
                 for dx in (1, -1):
                     x = kx + dx
                     if 0 <= x <= 8:
-                        p = sq[ky * 9 + x]
+                        p = sq[ay * 9 + x]
                         if p is not None and p[0] == PAWN and p[1] == RED:
                             return True
         else:
-            if ky - 1 >= 0:
-                p = sq[(ky - 1) * 9 + kx]
+            ay = ky + 1                       # 黑卒在目标格上方一格
+            if ay <= 9:
+                p = sq[ay * 9 + kx]
                 if p is not None and p[0] == PAWN and p[1] == BLACK:
                     return True
-            if ky <= 4:
+            if ay <= 4:                       # 黑卒过河后能横吃
                 for dx in (1, -1):
                     x = kx + dx
                     if 0 <= x <= 8:
-                        p = sq[ky * 9 + x]
+                        p = sq[ay * 9 + x]
                         if p is not None and p[0] == PAWN and p[1] == BLACK:
                             return True
         return False

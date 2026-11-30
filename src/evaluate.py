@@ -177,7 +177,14 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
         elif opponent == "greedy":
             mv = greedy_move(board, rng)
         else:
-            best = eng.bestmove(iccs_hist)
+            try:
+                best = eng.bestmove(iccs_hist)
+            except RuntimeError as e:
+                dump = os.environ.get("ENG_FAIL_DUMP")
+                if dump:
+                    with open(dump, "a") as f:
+                        f.write("FAIL " + repr(e) + "\n" + " ".join(iccs_hist) + "\n" + board.fen() + "\n")
+                raise
             mv = eng.parse(best)
             if mv is None:          # 引擎认输/给出空着，按对手获胜处理
                 res = -board.side
