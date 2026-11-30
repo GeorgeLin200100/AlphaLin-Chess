@@ -220,7 +220,9 @@ class Learner:
         for i in range(n_games):
             side = RED if i % 2 == 0 else BLACK
             r = play_vs_model(self.net, self.best, self.a.eval_sims, self.rng, side, use_q=self.a.use_q)
-            score += 0.5 if r == 0 else (1.0 if r == side else 0.0)
+            # play_vs_model 返回的是"挑战者视角"(1/0/-1)，不是颜色；早先写成 r == side
+            # 等于只统计挑战者执红的那些局，门控分数被系统性压低
+            score += 0.5 if r == 0 else (1.0 if r > 0 else 0.0)
         wr = score / n_games
         self.elo += 48 * (wr - 0.5)
         return wr

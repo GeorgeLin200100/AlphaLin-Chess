@@ -77,7 +77,9 @@ def play_vs_random(net, sims, rng, net_side, use_q=False):
         if board.side == net_side:
             visits, _ = search(board, net, sims=sims, use_q=use_q, safety=True)
             if not visits:
-                return -net_side
+                if not board.legal_moves():
+                    return -net_side
+                return 0                      # 重复/无吃子判和，不能记成输
             mv = max(visits.items(), key=lambda kv: kv[1])[0]
         else:
             legal = board.legal_moves()
@@ -95,11 +97,19 @@ def play_vs_model(net_a, net_b, sims, rng, a_side, use_q=False):
         if res is not None:
             return res if board.side != a_side else -res
         if board.move_count >= 160:
-            return adjudicate(board)
+            # adjudicate 返回红方视角，这里必须换成"a 的视角"，
+            # 否则 a_side=黑 时所有裁决局都被算成输（门控分数只反映颜色）
+            adj = adjudicate(board)
+            return adj if a_side == RED else -adj
         net = net_a if board.side == a_side else net_b
         visits, _ = search(board, net, sims=sims, use_q=use_q, safety=True)
         if not visits:
-            return -board.side if board.side == a_side else board.side
+            # 搜索说"终局"，要分清两种：没有合法着法是将死/困毙（走子方负），
+            # 其余（三次重复、无吃子、封顶）都是和棋。早先一律按负处理，
+            # 于是每盘以重复收场的对局都被记成"走子方输"，门控分数只反映谁该走。
+            if not board.legal_moves():
+                return -1 if board.side == a_side else 1
+            return 0
         mv = max(visits.items(), key=lambda kv: kv[1])[0]
         board.make(*mv)
 

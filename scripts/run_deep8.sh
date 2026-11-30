@@ -35,13 +35,14 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 .venv/bin/python src/learner.py --run "$RUN" --queue "$QUEUE" --model "$MODEL" \
     --hours "$HOURS" --resume $LQ --buffer 30000 --train-every 4 --lr "$LR" --steps "$STEPS" \
     --min-buffer "$MINBUF" --policy-weight "$POLW" --anchor-prob "$ANCHOR" $EXTRA \
-    --eval-every 10 --eval-games 20 --gate-every 40 --gate-games 30 &
+    --eval-every "${EVAL_EVERY:-10}" --eval-games "${EVAL_GAMES:-20}" \
+    --gate-every "${GATE_EVERY:-40}" --gate-games "${GATE_GAMES:-30}" &
 LPID=$!
 sleep 6
 
 PIDS=""
 for i in $(seq 1 "$NACT"); do
-    .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
+    CSEARCH=${CSEARCH:-0} .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
         --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated $AQ \
         --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" &
     PIDS="$PIDS $!"
