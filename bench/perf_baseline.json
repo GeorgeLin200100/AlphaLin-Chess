@@ -1,0 +1,10 @@
+{
+ "tag": "baseline",
+ "ts": "2026-11-30 19:25:36",
+ "copy_us": 3.9,
+ "encode_us": 93.4,
+ "legal_nps": 22996,
+ "pseudo_nps": 46618,
+ "search_nps": 4084,
+ "search_nps_real": 1951
+}

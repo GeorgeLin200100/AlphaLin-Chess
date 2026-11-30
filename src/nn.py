@@ -196,7 +196,10 @@ class Net:
 # 环境变量 NET=conv 时换成卷积实现（接口一致，全连接那套原样保留）
 # conv = numpy 实现（默认）；conv_torch = torch 实现（本机装不上 CPU 轮子，留作备用）
 _NET_KIND = os.environ.get("NET", "mlp")
-if _NET_KIND == "conv":                             # noqa: E402
+_EVAL_KIND = os.environ.get("EVAL", "np")           # EVAL=c 时前向走 C 内核（约 3.6×）
+if _NET_KIND == "conv" and _EVAL_KIND == "c":       # noqa: E402
+    from nn_c import FastConv as Net                # noqa: F401
+elif _NET_KIND == "conv":                           # noqa: E402
     from nn_conv_np import ConvNet as Net           # noqa: F401
 elif _NET_KIND == "conv_torch":                     # noqa: E402
     from nn_conv import ConvNet as Net              # noqa: F401

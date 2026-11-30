@@ -120,8 +120,14 @@ class ConvNet:
         return logits, val
 
     def evaluate_sparse(self, feats, idx):
-        x = np.zeros(N_IN, np.float32)
-        x[feats] = 1.0
+        buf = getattr(self, "_in_buf", None)
+        if buf is None:
+            buf = np.zeros(N_IN, np.float32)
+            self._in_buf = buf
+        else:
+            buf[:] = 0.0
+        buf[feats] = 1.0
+        x = buf
         logits, val = self.forward(x[None, :])
         sub = logits[0][idx]
         sub = sub - sub.max()
