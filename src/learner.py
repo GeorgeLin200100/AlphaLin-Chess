@@ -126,7 +126,9 @@ class Learner:
     def save_verified(self, net, path):
         """保存并校验后再替换。校验不过就保留上一版：宁可少一次发布，
         也不能把截断的文件当成新权重发出去。"""
-        tmp = path + ".tmp.npz"
+        # 临时名带 pid：两个世代同时发布时，共用同一个 tmp 路径会互相覆盖，
+        # 写出 CRC 坏的 npz（v1_W / b2_b1 都这样坏过）。
+        tmp = f"{path}.tmp{os.getpid()}.npz"
         for attempt in range(3):
             try:
                 net.save(tmp)
@@ -140,6 +142,8 @@ class Learner:
                     raise ValueError(f"缺成员 {missing[:4]}")
                 for k in d.files:
                     _ = d[k]
+                with open(tmp, "rb+") as fh:      # 落盘后再替换，防止页缓存没刷就 rename
+                    os.fsync(fh.fileno())
                 os.replace(tmp, path)
                 return True
             except Exception as e:
