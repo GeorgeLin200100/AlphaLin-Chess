@@ -80,7 +80,20 @@ class Learner:
             f.write(line + "\n")
 
     def resume(self):
-        """从 runs/<run>/model.npz 续训：载入权重、用最近队列样本预热 buffer。"""
+        """从 runs/<run>/model.npz 续训：载入权重、用最近队列样本预热 buffer。
+
+        读的时候可能撞上别人正在替换这个文件（BadZipFile / Bad CRC），重试几次再报错。
+        """
+        import zipfile
+        for attempt in range(5):
+            try:
+                self.net.p = Net.load(self.a.model).p
+                break
+            except (zipfile.BadZipFile, OSError) as e:
+                self.log(f"读权重失败（第 {attempt + 1} 次）：{e!r}，2 秒后重试")
+                time.sleep(2)
+        else:
+            raise SystemExit("model.npz 连续 5 次读不出来，停下来检查")
         a = self.a
         if not os.path.exists(a.model):
             self.log(f"续训失败：{a.model} 不存在，退回热启动")
@@ -117,11 +130,15 @@ class Learner:
         for attempt in range(3):
             try:
                 net.save(tmp)
+                import zipfile
+                bad = zipfile.ZipFile(tmp).testzip()   # 逐成员校验 CRC，比只读一遍更严
+                if bad:
+                    raise ValueError(f"成员 CRC 坏：{bad}")
                 d = np.load(tmp)
                 missing = [k for k in net.p if k not in d.files]
                 if missing:
                     raise ValueError(f"缺成员 {missing[:4]}")
-                for k in d.files:            # 逐成员读一遍，截断会在这里暴露
+                for k in d.files:
                     _ = d[k]
                 os.replace(tmp, path)
                 return True

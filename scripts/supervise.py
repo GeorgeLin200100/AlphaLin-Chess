@@ -50,6 +50,24 @@ def main():
             log(slog, "发现 .stop，退出")
             return
         n += 1
+        # 先清场：上一个世代没死干净的话，两个 learner 会同时往 model.npz 写，互相把 tmp 写坏
+        import glob as _glob
+        killed = 0
+        for d in _glob.glob("/proc/[0-9]*"):
+            try:
+                cmd = open(d + "/cmdline", "rb").read().decode("utf-8", "ignore").replace("\x00", " ")
+            except Exception:
+                continue
+            if ("src/learner.py" in cmd or "src/actor.py" in cmd or "src/gauntlet.py" in cmd) \
+                    and os.path.basename(run) in cmd:
+                try:
+                    os.kill(int(os.path.basename(d)), 15)
+                    killed += 1
+                except Exception:
+                    pass
+        if killed:
+            log(slog, f"清场：终止 {killed} 个残留进程")
+            time.sleep(5)
         log(slog, f"第 {n} 次拉起训练")
         p = subprocess.Popen(["bash", os.path.join(ROOT, "scripts", "run_deep8.sh")] + args.args.split(),
                              cwd=ROOT, env=env,
