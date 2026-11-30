@@ -26,17 +26,25 @@ from mcts import search, NO_CAPTURE_DRAW, RESIGN_LEAD, REP_DRAW_MIN_GAP
 SF = "/usr/games/fairy-stockfish"
 
 
-def move_to_iccs(frm, to):
-    """内部坐标(0..89) -> Fairy-Stockfish 坐标(a1..i10)。rank 1 = 红方底线。"""
+def move_to_iccs(frm, to, base=1):
+    """内部坐标(0..89) -> ICCS。base=1 给 Fairy-Stockfish（a1..i10），
+    base=0 给 Pikafish（a0..i9）。两家引擎的 rank 起点不一样，踩过一次。"""
     fx, fy = frm % 9, frm // 9
     tx, ty = to % 9, to // 9
-    return f"{chr(97+fx)}{fy+1}{chr(97+tx)}{ty+1}"
+    return f"{chr(97+fx)}{fy+base}{chr(97+tx)}{ty+base}"
 
 
 class UciEngine:
-    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0, nodes=0):
+    def __init__(self, path=SF, skill=0, movetime=20, variant="xiangqi", elo=0, nodes=0,
+                 rank_base=1):
+        self.rank_base = rank_base
         # cwd 设成引擎所在目录：Pikafish 的 EvalFile 是相对路径 pikafish.nnue
+        # stderr 直接丢掉：不读的话管道可能塞满，反过来把引擎卡死
+        _err = subprocess.DEVNULL
+        if os.environ.get("UCI_ENG_LOG"):
+            _err = open(os.environ["UCI_ENG_LOG"], "a")
         self.p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=_err,
                                   text=True, bufsize=1, cwd=os.path.dirname(os.path.abspath(path)) or None)
         self._cmd("uci")
         self._cmd(f"setoption name UCI_Variant value {variant}")
@@ -58,9 +66,17 @@ class UciEngine:
         self.p.stdin.flush()
         if s == "isready":
             while True:
-                line = self.p.stdout.readline().strip()
-                if line == "readyok":
+                line = self.p.stdout.readline()
+                if line == "":                    # EOF：引擎已退出，不能空转
+                    raise RuntimeError(f"引擎在 isready 前退出（rc={self.p.poll()}）")
+                if line.strip() == "readyok":
                     return
+
+    def fmt(self, frm, to):
+        return move_to_iccs(frm, to, base=self.rank_base)
+
+    def parse(self, s):
+        return iccs_to_move(s, base=self.rank_base)
 
     def bestmove(self, moves_iccs):
         pos = "position startpos" + ((" moves " + " ".join(moves_iccs)) if moves_iccs else "")
@@ -69,7 +85,10 @@ class UciEngine:
         self.p.stdin.write(go + "\n")
         self.p.stdin.flush()
         while True:
-            line = self.p.stdout.readline().strip()
+            line = self.p.stdout.readline()
+            if line == "":                        # EOF：引擎已退出，空转会把 CPU 烧满
+                raise RuntimeError(f"引擎退出，未返回 bestmove（rc={self.p.poll()}）")
+            line = line.strip()
             if line.startswith("bestmove"):
                 return line.split()[1]
 
@@ -81,17 +100,18 @@ class UciEngine:
         self.p.kill()
 
 
-def iccs_to_move(s):
-    """解析 a1..i10 形式的着法（rank 可能是两位数）。非法/空着返回 None。"""
+def iccs_to_move(s, base=1):
+    """解析 ICCS 着法（rank 可能是两位数，base=1 时 a1..i10，base=0 时 a0..i9）。
+    非法/空着返回 None。"""
     if not s or not s[0].isalpha() or (len(s) > 1 and not s[1].isdigit()):
         return None
     fx = ord(s[0]) - 97
     i = 1
     while s[i].isdigit():
         i += 1
-    fy = int(s[1:i]) - 1
+    fy = int(s[1:i]) - base
     tx = ord(s[i]) - 97
-    ty = int(s[i+1:]) - 1
+    ty = int(s[i+1:]) - base
     return fy * 9 + fx, ty * 9 + tx
 
 
@@ -124,6 +144,8 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
             board.make(*mv)
     if opponent == "sf":
         eng = UciEngine(**(eng_cfg or {}))
+        if iccs_hist:                      # 开局着法也要按该引擎的 rank 基重写
+            iccs_hist = [eng.fmt(*m) for m in start_moves] if start_moves else iccs_hist
     while True:
         res = board.result()
         if res is not None:
@@ -156,14 +178,14 @@ def play_game(net, opponent, sims, net_side, rng, max_ply=160, start_moves=None,
             mv = greedy_move(board, rng)
         else:
             best = eng.bestmove(iccs_hist)
-            mv = iccs_to_move(best)
+            mv = eng.parse(best)
             if mv is None:          # 引擎认输/给出空着，按对手获胜处理
                 res = -board.side
                 break
             if mv not in board.legal_moves():   # 坐标解析对不上，判引擎负
                 res = -board.side
                 break
-        iccs_hist.append(move_to_iccs(*mv))
+        iccs_hist.append(eng.fmt(*mv) if eng else move_to_iccs(*mv))
         board.make(*mv)
     if eng:
         eng.close()

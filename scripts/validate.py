@@ -86,6 +86,8 @@ def main():
                "variant": args.variant}
     if args.eng:
         eng_cfg["path"] = args.eng
+        # 皮卡鱼的 rank 是 0..9，Fairy-Stockfish 是 1..10
+        eng_cfg["rank_base"] = 0 if "pikafish" in args.eng.lower() else 1
     if args.elo:
         eng_cfg["elo"] = args.elo
 
