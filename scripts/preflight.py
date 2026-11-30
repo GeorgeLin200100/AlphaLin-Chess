@@ -49,12 +49,14 @@ def parse_flags(cmdline):
     return out
 
 
-def q_state(flags):
+def q_state(flags, default="off"):
+    """default 随角色不同：learner/gauntlet 是 --use-q（默认关），
+    actor 是 --no-q（默认开）。把两者当同一个默认值，就会报出假的不一致。"""
     if flags.get("use-q") is True:
         return "on"
     if flags.get("no-q") is True:
         return "off"
-    return "default(=off)"
+    return "default(=on)" if default == "on" else "default(=off)"
 
 
 def main():
@@ -81,7 +83,7 @@ def main():
     for role in ("actor", "learner", "gauntlet"):
         for i, f in enumerate(procs.get(role, []), 1):
             missing = [k for k in CRITICAL if k not in f and role != "actor"]
-            print(f"{role}#{i}: q={q_state(f)} sims={f.get('sims','-')} "
+            print(f"{role}#{i}: q={q_state(f, 'on' if role == 'actor' else 'off')} sims={f.get('sims','-')} "
                   f"max_ply={f.get('max-ply','-')} lr={f.get('lr','-')} "
                   f"policy_weight={f.get('policy-weight','<未指定>')} "
                   f"anchor={f.get('anchor-prob','<未指定>')}")
@@ -94,7 +96,10 @@ def main():
                         ("P0", "learner 未指定 --anchor-prob → 吃默认 0.3，30% 批次只训价值"))
 
     # 静息评估一致性
-    qs = {r: {q_state(f) for f in v} for r, v in procs.items()}
+    def _norm(s):
+        return "on" if s in ("on", "default(=on)") else "off"
+    qs = {r: {_norm(q_state(f, 'on' if r == 'actor' else 'off')) for f in v}
+          for r, v in procs.items()}
     if len({tuple(sorted(v)) for v in qs.values() if v}) > 1:
         problems.append(("P1", f"三者静息评估开关不一致: {qs} → 训练目标与评测尺子不是同一个搜索"))
 
