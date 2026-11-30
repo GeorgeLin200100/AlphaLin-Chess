@@ -17,16 +17,24 @@ DIRI=${DIRI:-0.3}
 MINBUF=${MINBUF:-300}
 TILT=${TILT:-0}
 MIX=${MIX:-0.25}
+# 策略损失权重与锚点比例：不留在默认值里，显式传并落盘（0.1 是当初"策略梯度淹没价值"的实测修法）
+POLW=${POLW:-0.1}
+ANCHOR=${ANCHOR:-0.3}
+# 静息(quiescence)开关：三处（产样本 / 门控 / 评测）必须同一个值
+Q=${Q:-1}
+if [ "$Q" = "1" ]; then LQ="--use-q"; AQ=""; else LQ=""; AQ="--no-q"; fi
 EXTRA=""
 [ "${NOPRELOAD:-0}" = "1" ] && EXTRA="--no-preload"
 QUEUE=$RUN/queue
 MODEL=$RUN/model.npz
 mkdir -p "$QUEUE" "$RUN/games"
+# 启动脚本自己留一份配置：learner 的 log_config 只覆盖它自己的参数
+echo "[$(date +%H:%M:%S)] 启动配置 $(printf '%s ' HOURS=$HOURS SIMS=$SIMS EVERY=$EVERY MAXPLY=$MAXPLY NACT=$NACT LR=$LR STEPS=$STEPS MINBUF=$MINBUF POLW=$POLW ANCHOR=$ANCHOR Q=$Q DIRI=$DIRI MIX=$MIX TILT=$TILT NET=${NET:-mlp} RUN=$RUN)" >> "$RUN/events.log"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 .venv/bin/python src/learner.py --run "$RUN" --queue "$QUEUE" --model "$MODEL" \
-    --hours "$HOURS" --resume --use-q --buffer 30000 --train-every 4 --lr "$LR" --steps "$STEPS" \
-    --min-buffer "$MINBUF" $EXTRA \
+    --hours "$HOURS" --resume $LQ --buffer 30000 --train-every 4 --lr "$LR" --steps "$STEPS" \
+    --min-buffer "$MINBUF" --policy-weight "$POLW" --anchor-prob "$ANCHOR" $EXTRA \
     --eval-every 10 --eval-games 20 --gate-every 40 --gate-games 30 &
 LPID=$!
 sleep 6
@@ -34,14 +42,14 @@ sleep 6
 PIDS=""
 for i in $(seq 1 "$NACT"); do
     .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
-        --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated \
+        --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated $AQ \
         --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" &
     PIDS="$PIDS $!"
 done
 
 GAI_HOURS=$(awk "BEGIN{print $HOURS+0.4}")
 nice -n 19 .venv/bin/python src/gauntlet.py --run "$RUN" --every-min "$EVERY" \
-    --hours "$GAI_HOURS" --sims 240 --use-q --lines 20 --start-delay 180 &
+    --hours "$GAI_HOURS" --sims 240 $LQ --lines 20 --start-delay 180 &
 
 trap 'kill -TERM $LPID $PIDS 2>/dev/null' TERM INT
 wait

@@ -62,6 +62,7 @@ class Learner:
         os.makedirs(args.run, exist_ok=True)
         os.makedirs(args.queue, exist_ok=True)
         self.log_path = os.path.join(args.run, "events.log")
+        self.cfg = {k: v for k, v in vars(args).items() if not k.startswith("_")}
 
         if args.resume:
             self.resume()
@@ -203,6 +204,7 @@ class Learner:
             self.publish()
             self.save_verified(self.best, os.path.join(self.a.run, "best.npz"))
             raise SystemExit(0)
+        self.log_config()
         signal.signal(signal.SIGTERM, on_term)
         signal.signal(signal.SIGINT, on_term)
 
@@ -258,12 +260,32 @@ class Learner:
         self.best.save(os.path.join(self.a.run, "best.npz"))
         self.log(f"done: iters={self.iter} games={self.games}")
 
+    def log_config(self):
+        """把本次 run 的生效配置落盘。没有这一条，事后无法回答'当时到底用的什么参数'。"""
+        keys = ["hours", "batch", "lr", "steps", "train_every", "min_buffer", "buffer",
+                "policy_weight", "anchor_prob", "eval_sims", "use_q", "no_preload",
+                "gate_every", "gate_games", "eval_every", "eval_games", "resume"]
+        eff = {k: self.cfg.get(k) for k in keys if k in self.cfg}
+        eff["net"] = os.environ.get("NET", "mlp")
+        eff["conv_ch"] = os.environ.get("CONV_CH", "")
+        eff["conv_blocks"] = os.environ.get("CONV_BLOCKS", "")
+        eff["no_repeat_plies"] = os.environ.get("NO_REPEAT_PLIES", "0")
+        eff["no_move_repeat_plies"] = os.environ.get("NO_MOVE_REPEAT_PLIES", "0")
+        eff["contempt"] = os.environ.get("CONTEMPT", "0")
+        eff["dirichlet"] = os.environ.get("DIRI", "")
+        eff["dirichlet_mix"] = os.environ.get("MIX", "")
+        eff["tilt_prob"] = os.environ.get("TILT", "")
+        self.log("生效配置 " + json.dumps(eff, ensure_ascii=False, sort_keys=True))
+
     def write_status(self, row):
         try:
             st = dict(row or {})
             st["elapsed_min"] = round((time.time() - self.t0) / 60, 1)
             st["buffer"] = len(self.buffer)
             st["pid"] = os.getpid()
+            st["config"] = {k: self.cfg.get(k) for k in
+                            ("lr", "steps", "policy_weight", "anchor_prob", "use_q",
+                             "eval_sims", "hours", "batch", "train_every")}
             with open(os.path.join(self.a.run, "status.json"), "w") as f:
                 json.dump(st, f, ensure_ascii=False)
         except Exception:
