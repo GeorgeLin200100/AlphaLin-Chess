@@ -90,6 +90,8 @@ class Board:
         for i, c in enumerate(self.codes):
             if c:
                 h ^= int(z[int(c), i])
+        if self.side == BLACK:          # 走子方必须进哈希，否则同一摆法换个走子方会误判重复
+            h ^= int(z[0, 0])
         self.h = h
         self.h_list = [h]
 
@@ -140,6 +142,7 @@ class Board:
         if piece[0] == KING:
             self.kings[piece[1]] = to
         self.codes[to] = piece[0] + 1 if piece[1] == RED else piece[0] + 8
+        h ^= int(z[0, 0])               # 走子方进哈希：这一步走完轮到对方
         self.h = h
         self.h_list.append(h)
         self.history.append((frm, to, captured, self.last_capture))
