@@ -42,6 +42,13 @@ def _ensure_lib():
         L = ctypes.CDLL(LIB)
         L.xq_load_all.argtypes = [ctypes.c_char_p]
         L.xq_load_all.restype = ctypes.c_int
+        L.xq_search_ctx.argtypes = [
+            ctypes.c_char_p, ctypes.c_int, ctypes.c_float, ctypes.c_int,
+            ctypes.c_float, ctypes.c_float, ctypes.c_uint32,
+            ctypes.POINTER(_Ctx),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.c_int, ctypes.POINTER(ctypes.c_float)]
+        L.xq_search_ctx.restype = ctypes.c_int
         L.xq_search_ex.argtypes = [
             ctypes.c_char_p, ctypes.c_int, ctypes.c_float, ctypes.c_int,
             ctypes.c_float, ctypes.c_float, ctypes.c_uint32,
@@ -143,19 +150,50 @@ def weights_info():
         return {"path": _loaded_path, "sig": _loaded_sig, "loaded": _loaded}
 
 
-def search(board, sims=100, c_puct=1.6, dirichlet=0.0, dirichlet_mix=0.25, safety=True):
+class _Ctx(ctypes.Structure):
+    _fields_ = [("max_ply", ctypes.c_int), ("no_cap_draw", ctypes.c_int),
+                ("use_q", ctypes.c_int), ("init_side", ctypes.c_int),
+                ("contempt", ctypes.c_float), ("resign_lead", ctypes.c_float),
+                ("hashes", ctypes.POINTER(ctypes.c_uint64)),
+                ("hist_mv", ctypes.POINTER(ctypes.c_int8)),
+                ("nhash", ctypes.c_int)]
+
+
+def _build_ctx(board, use_q, max_ply, no_cap_draw, contempt=0.0, resign_lead=0.0,
+               max_hist=1024):
+    """把 Python 侧的对局状态（哈希历史、手数、无吃子计数）打包给 C。"""
+    hl = list(board.h_list)[-max_hist:]
+    hashes = (ctypes.c_uint64 * len(hl))(*[int(x) & ((1 << 64) - 1) for x in hl])
+    hist = list(board.history)[-max_hist:]
+    mv = (ctypes.c_int8 * max(1, len(hist) * 2))()
+    for i, h in enumerate(hist):
+        mv[2 * i] = int(h[0])
+        mv[2 * i + 1] = int(h[1])
+    init_side = int(board.side * (-1) ** len(hl))      # 与 repetition_verdict 同一口径
+    ctx = _Ctx(max_ply=int(max_ply), no_cap_draw=int(no_cap_draw),
+               use_q=1 if use_q else 0, init_side=init_side,
+               contempt=float(contempt), resign_lead=float(resign_lead),
+               hashes=hashes, hist_mv=mv, nhash=len(hl))
+    return ctx, hashes, mv      # 后两者要保活，ctypes 不持有引用
+
+
+def search(board, sims=100, c_puct=1.6, dirichlet=0.0, dirichlet_mix=0.25,
+           safety=True, use_q=False, max_ply=300, no_cap_draw=50,
+           contempt=0.0, resign_lead=0.0):
     """返回 (visits: {(frm,to): n}, root_value)。"""
     L = ensure_weights()
     mv = (ctypes.c_int * 128)()
     vis = (ctypes.c_int * 128)()
     val = ctypes.c_float()
+    ctx, keep_a, keep_b = _build_ctx(board, use_q, max_ply, no_cap_draw,
+                                     contempt, resign_lead)
     # seed 必须每个进程/每次搜索不同，否则多个 actor 拿到同一串 Dirichlet 噪声
     seed = int.from_bytes(os.urandom(4), "little") or 1
-    n = L.xq_search_ex(board.fen().encode(), int(sims), ctypes.c_float(c_puct),
-                       1 if safety else 0, ctypes.c_float(dirichlet),
-                       ctypes.c_float(dirichlet_mix if dirichlet > 0 else 0.0),
-                       ctypes.c_uint32(seed),
-                       mv, vis, 128, ctypes.byref(val))
+    n = L.xq_search_ctx(board.fen().encode(), int(sims), ctypes.c_float(c_puct),
+                        1 if safety else 0, ctypes.c_float(dirichlet),
+                        ctypes.c_float(dirichlet_mix if dirichlet > 0 else 0.0),
+                        ctypes.c_uint32(seed), ctypes.byref(ctx),
+                        mv, vis, 128, ctypes.byref(val))
     if n <= 0:
         return {}, float(val.value)
     return {(mv[i] // 100, mv[i] % 100): int(vis[i]) for i in range(n)}, float(val.value)

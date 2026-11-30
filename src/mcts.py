@@ -95,7 +95,10 @@ def search(board, net, sims=100, c_puct=1.6, dirichlet=0.0, rng=None, use_q=Fals
     if _CSEARCH:
         import mcts_c
         return mcts_c.search(board, sims=sims, c_puct=c_puct, dirichlet=dirichlet,
-                             dirichlet_mix=dirichlet_mix, safety=safety)
+                             dirichlet_mix=dirichlet_mix, safety=safety,
+                             use_q=use_q, max_ply=MAX_PLY,
+                             no_cap_draw=NO_CAPTURE_DRAW, contempt=CONTEMPT,
+                             resign_lead=RESIGN_LEAD)
     b = board.copy()
     root = Node()
     root_val = expand(root, b, net, use_q)
