@@ -209,29 +209,29 @@ class Board:
         # 兵/卒：红兵朝 y+1 走，所以攻击它上方的格；黑卒朝 y-1 走，攻击它下方的格。
         # 攻击者相对目标格的方向别弄反（曾经反了，导致兵将军完全看不见）。
         if by_side == RED:
-            ay = ky - 1                       # 红兵在目标格下方一格
+            ay = ky - 1                       # 直吃：红兵在目标格正下方一格
             if ay >= 0:
                 p = sq[ay * 9 + kx]
                 if p is not None and p[0] == PAWN and p[1] == RED:
                     return True
-            if ay >= 5:                       # 红兵过河后能横吃
+            if ky >= 5:                       # 横吃：兵与目标同一横线，且该兵已过河
                 for dx in (1, -1):
                     x = kx + dx
                     if 0 <= x <= 8:
-                        p = sq[ay * 9 + x]
+                        p = sq[ky * 9 + x]
                         if p is not None and p[0] == PAWN and p[1] == RED:
                             return True
         else:
-            ay = ky + 1                       # 黑卒在目标格上方一格
+            ay = ky + 1                       # 直吃：黑卒在目标格正上方一格
             if ay <= 9:
                 p = sq[ay * 9 + kx]
                 if p is not None and p[0] == PAWN and p[1] == BLACK:
                     return True
-            if ay <= 4:                       # 黑卒过河后能横吃
+            if ky <= 4:                       # 横吃：同一横线，且该卒已过河
                 for dx in (1, -1):
                     x = kx + dx
                     if 0 <= x <= 8:
-                        p = sq[ay * 9 + x]
+                        p = sq[ky * 9 + x]
                         if p is not None and p[0] == PAWN and p[1] == BLACK:
                             return True
         return False

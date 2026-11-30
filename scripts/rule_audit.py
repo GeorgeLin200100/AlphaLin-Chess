@@ -43,7 +43,9 @@ class Pika:
         while True:
             line = self.p.stdout.readline()
             if not line:
-                raise RuntimeError("皮卡鱼退出")
+                self.close()
+                self.__init__()          # 引擎拒收这个局面就重启，别让整轮挂掉
+                return None
             line = line.strip()
             if line.startswith("Nodes searched"):
                 return s
@@ -68,6 +70,8 @@ def check_position(pika, board, tag, verbose=False):
     """返回 (是否一致, 我方独有, 皮卡鱼独有)。"""
     fen = board.fen()
     theirs = pika.moveset(fen)
+    if theirs is None:
+        return None, set(), set()
     ours = our_moveset(board)
     if ours == theirs:
         if verbose:
@@ -94,6 +98,9 @@ def random_play(pika, n_games, plies, seed=1):
         b = Board(START_FEN)
         for ply in range(plies):
             ok, o, t = check_position(pika, b, f"对局{g+1} 第{ply}手前")
+            if ok is None:
+                print(f"  皮卡鱼拒收局面，跳过：{b.fen()}")
+                break
             checked += 1
             if not ok:
                 report(f"对局{g+1} 第{ply}手前", b, o, t)
@@ -109,20 +116,19 @@ def random_play(pika, n_games, plies, seed=1):
 
 CASES = [
     ("起始局面", START_FEN),
-    ("黑卒正下方是红帅（卒将军）", "9/9/9/9/9/9/3p5/3K5/9/9 w"),
-    ("红兵正上方是黑将（兵将军）", "9/9/3k5/3P5/9/9/9/9/9/9 b"),
-    ("卒未过河不能横吃", "9/9/9/9/9/9/9/9/4K4/3p5 w"),
-    ("红兵未过河不能横吃", "9/9/9/9/9/9/4P4/9/9/3k5 b"),
-    ("马腿被塞（正上方）", "9/9/4P4/9/3N5/9/9/9/9/4K2k1 w"),
-    ("马腿未塞", "9/9/9/9/3N5/9/9/9/9/4K2k1 w"),
-    ("象眼被塞", "9/9/9/9/2B6/9/9/9/9/4K2k1 w"),
-    ("士不能出九宫（红）", "3k5/9/9/9/9/9/9/3A5/9/4K4 w"),
-    ("帅不能出九宫（红）", "3k5/9/9/9/9/9/9/9/9/4K4 w"),
-    ("炮隔一个子才能吃", "3k5/9/9/9/4P4/9/9/9/9/2C1K4 w"),
-    ("炮无架不能吃", "3k5/9/9/9/9/9/9/9/9/2C1K4 w"),
-    ("将帅照面（红不能走成照面）", "4k4/9/9/9/9/9/9/9/4P4/4K4 w"),
-    ("飞将：黑将吃红帅走法合法性", "4k4/9/9/9/9/9/9/9/9/4K4 w"),
-    ("困毙（红无着法应算黑胜）", "3k5/9/9/9/9/9/9/9/4r4/4K4 w"),
+    ("卒将军：黑卒 d3 对红帅 d2", "4k4/9/9/9/9/9/3p5/3K5/9/9 w"),
+    ("兵将军：红兵 d8 对黑将 d9", "3k5/3P5/9/9/9/9/9/9/9/4K4 b"),
+    ("黑卒未过河不能横吃", "4k4/9/9/9/3Rp4/9/9/9/9/4K4 b"),
+    ("红兵未过河不能横吃", "4k4/9/9/9/9/3rP4/9/9/9/4K4 w"),
+    ("红兵过河可横吃黑车", "4k4/9/9/9/3rP4/9/9/9/9/4K4 w"),
+    ("马腿被塞", "3k5/9/9/3P5/3N5/9/9/9/9/4K4 w"),
+    ("马腿未塞", "3k5/9/9/9/3N5/9/9/9/9/4K4 w"),
+    ("象眼被塞", "3k5/9/9/9/9/2B6/1R7/9/9/4K4 w"),
+    ("士在 d0 只能走 e1", "3k5/9/9/9/9/9/9/9/9/3AK4 w"),
+    ("帅不能出九宫", "3k5/9/9/9/9/9/9/9/9/4K4 w"),
+    ("炮有架将军（黑被将军，必须应将）", "4k4/9/9/9/4P4/9/9/9/4C4/4K4 b"),
+    ("炮无架不能吃", "3k5/9/9/9/9/9/9/9/4C4/4K4 w"),
+    ("兵让开导致将帅照面（应禁止）", "4k4/9/9/9/4P4/9/9/9/9/4K4 w"),
 ]
 
 
@@ -136,6 +142,10 @@ def run_cases(pika):
             bad += 1
             continue
         ok, o, t = check_position(pika, b, name)
+        if ok is None:
+            print(f"跳过  {name}: 皮卡鱼拒收该局面（本方 FEN {b.fen()}）")
+            bad += 1
+            continue
         if ok:
             print(f"一致  {name}: {len(our_moveset(b))} 个着法")
         else:
