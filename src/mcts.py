@@ -85,10 +85,17 @@ def select(node, c_puct):
     return best
 
 
+_CSEARCH = os.environ.get("CSEARCH", "0") == "1"
+
+
 def search(board, net, sims=100, c_puct=1.6, dirichlet=0.0, rng=None, use_q=False,
            root_topk=0, force_boost=1.0, safety=False, safety_margin=1.0,
            dirichlet_mix=0.25):
     """返回 (visits: {(frm,to): n}, root_value)。不会修改传入的 board。"""
+    if _CSEARCH:
+        import mcts_c
+        return mcts_c.search(board, sims=sims, c_puct=c_puct, dirichlet=dirichlet,
+                             dirichlet_mix=dirichlet_mix, safety=safety)
     b = board.copy()
     root = Node()
     root_val = expand(root, b, net, use_q)

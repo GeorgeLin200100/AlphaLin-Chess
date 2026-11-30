@@ -145,6 +145,13 @@ class Learner:
                 with open(tmp, "rb+") as fh:      # 落盘后再替换，防止页缓存没刷就 rename
                     os.fsync(fh.fileno())
                 os.replace(tmp, path)
+                if os.environ.get("CSEARCH") == "1":
+                    try:
+                        import mcts_c
+                        mcts_c.reload_from_checkpoint(path)
+                        self.log("C 搜索权重已同步 " + os.path.basename(path))
+                    except Exception as e:
+                        self.log(f"C 搜索权重同步失败：{e!r}")
                 return True
             except Exception as e:
                 self.log(f"保存校验失败 {os.path.basename(path)}（第 {attempt + 1} 次）：{e!r}")
