@@ -98,6 +98,21 @@ def eval_greedy(weight, games=20, sims=120):
     return score, draw, r.stdout
 
 
+def measure(weight, sims=240, openings=20):
+    """固定开局 40 局对贪心（C 搜索），返回 (得分, 和棋率, 原始输出)。"""
+    env = {"CSEARCH": "1", "XQ_SEARCH_WEIGHTS": "/root/xiangqi-c/xq_weights.bin",
+           "NET": "conv", "CONV_CH": "32", "CONV_BLOCKS": "3"}
+    r = sh(f"nice -n 10 .venv/bin/python scripts/measure_c.py {weight} 1 {sims} {openings}",
+           env=env, timeout=3600)
+    score = draw = None
+    for line in r.stdout.splitlines():
+        if line.startswith("MEASURE"):
+            p = dict(kv.split("=") for kv in line.split()[1:])
+            score = float(p["score"])
+            draw = float(p["draw"])
+    return score, draw, r.stdout
+
+
 def kl_vs(a, b, n=12):
     r = run_py(KL_CODE.format(a=a, b=b, n=n), timeout=600)
     for line in r.stdout.splitlines():
@@ -137,13 +152,17 @@ def main(max_rounds=30, minutes=20):
         sh(f"bash scripts/run_deep8.sh {minutes / 60.0} 240 9999 240 3",
            env=env, timeout=minutes * 60 + 900)
 
-        # 尺子换成"漂移守门"：对贪心的得分在和棋为主时几乎不动（实测 4 局全和 0.50），
-        # 拿它做每轮的判定没有分辨率。这里只防漂移：KL 太大就回退并砍学习率。
+        # 尺子：20 个固定开局 × 红黑各一 = 40 局，对一步贪心，C 搜索（与 Python 逐着法等价）
         kl = kl_vs(os.path.join(run, "model.npz"), st["best"])
-        score, draw = -1.0, -1.0
-        keep = (kl is None) or (kl <= 0.12)
+        score, draw, out = measure(os.path.join(run, "model.npz"))
+        if score is None:
+            score, draw = -1.0, -1.0
+        keep = st["best_score"] < 0 or score >= st["best_score"] - 0.02
         if keep:
+            st["best_score"] = max(st["best_score"], score)
             shutil.copy(os.path.join(run, "model.npz"), INCUMBENT)
+            shutil.copy(os.path.join(run, "model.npz"),
+                        os.path.join(BASE, f"best_r{r}.npz"))
             st["best"] = INCUMBENT
         else:
             st["lr"] = max(st["lr"] / 2, 2e-5)

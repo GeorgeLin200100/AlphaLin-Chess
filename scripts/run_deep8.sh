@@ -48,9 +48,12 @@ for i in $(seq 1 "$NACT"); do
     PIDS="$PIDS $!"
 done
 
-GAI_HOURS=$(awk "BEGIN{print $HOURS+0.4}")
-nice -n 19 .venv/bin/python src/gauntlet.py --run "$RUN" --every-min "$EVERY" \
-    --hours "$GAI_HOURS" --sims 240 $LQ --lines 20 --start-delay 180 &
+# EVERY=9999 表示这一轮不需要固定开局评测：别起 gauntlet（它会立刻开跑并啃掉 1/4 个核）
+if [ "$EVERY" != "9999" ]; then
+    GAI_HOURS=$(awk "BEGIN{print $HOURS+0.4}")
+    nice -n 19 .venv/bin/python src/gauntlet.py --run "$RUN" --every-min "$EVERY" \
+        --hours "$GAI_HOURS" --sims 240 $LQ --lines 20 --start-delay 180 &
+fi
 
 trap 'kill -TERM $LPID $PIDS 2>/dev/null' TERM INT
 wait
