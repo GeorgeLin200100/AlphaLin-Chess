@@ -42,7 +42,8 @@ sleep 6
 
 PIDS=""
 for i in $(seq 1 "$NACT"); do
-    CSEARCH=${CSEARCH:-0} .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
+    CSEARCH=${CSEARCH:-0} USE_AB=${USE_AB:-0} AB_NODES=${AB_NODES:-100000} \
+    .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
         --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated $AQ \
         --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" &
     PIDS="$PIDS $!"

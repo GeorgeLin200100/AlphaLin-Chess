@@ -11,7 +11,10 @@ import numpy as np
 from xiangqi import (Board, START_FEN, encode_planes, move_to_index,
                      mirror_move_index, adjudicate, repetition_verdict, resign_verdict,
                      RED, BLACK)
-from mcts import search, RESIGN_LEAD, REP_DRAW_MIN_GAP, CONTEMPT
+from mcts import search as mcts_search, RESIGN_LEAD, REP_DRAW_MIN_GAP, CONTEMPT
+
+# USE_AB=1 时用 alpha-beta（C）当搜索器：标签质量比 MCTS 高一档
+USE_AB = os.environ.get("USE_AB", "0") == "1"
 
 TOP_K = 16
 # 自博弈落子时，不许把棋局带回最近 N 手里出现过的局面（0 = 关闭）。
@@ -51,10 +54,14 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
             res, adjudicated = rep, True
             reason = 3 if rep == 0 else 4
             break
-        visits, root_value = search(board, net, sims=sims,
-                                    dirichlet=dirichlet if noise else 0.0,
-                                    rng=nprng, use_q=use_q, safety=True,
-                                    dirichlet_mix=dirichlet_mix)
+        if USE_AB:
+            import ab_policy
+            visits, root_value = ab_policy.search(board)
+        else:
+            visits, root_value = mcts_search(board, net, sims=sims,
+                                             dirichlet=dirichlet if noise else 0.0,
+                                             rng=nprng, use_q=use_q, safety=True,
+                                             dirichlet_mix=dirichlet_mix)
         if not visits:
             # 搜索判成终局（封顶 / 长时间无吃子）：默认判和，悬殊时判领先方胜
             res, adjudicated = resign_verdict(board, RESIGN_LEAD), True

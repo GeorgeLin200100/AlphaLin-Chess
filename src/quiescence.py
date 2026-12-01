@@ -9,7 +9,12 @@ MCTS 在 160 次模拟时还探不到那一层，于是它会白送子。
   不加：0 胜 6 负
   加 1 层：2 胜 4 负（节点成本 +19%）
 """
-from xiangqi import PIECE_VALUE
+import os
+
+from xiangqi import PIECE_VALUE, in_palace
+
+# 王安全的权重：九宫每被对方控制一格扣多少价值
+KS_W = float(os.environ.get("KS_W", "0.05"))
 
 DAMP = 0.5          # 修正量的折扣
 SCALE = 10.0        # 子力差 10 分（约一个车）对应价值 1.0
@@ -65,12 +70,34 @@ def threat_gain(board, top=3):
     return sum(g * w for g, w in zip(gains, weights))
 
 
+def king_danger(board):
+    """对手对我方九宫的控制程度：被控制的格子数（被将死的那一格额外加权）。
+
+    网络的价值目标来自对局结果，而我们的自博弈一半是和棋、将死样本很少，
+    所以它从没学会"帅要被打死了"。这一项是纯评估补丁：不改标签、不改训练。
+    """
+    me = board.side
+    opp = -me
+    n = 0
+    for y in range(10):
+        for x in range(9):
+            if in_palace(x, y, me) and board.attacked(y * 9 + x, opp):
+                n += 1
+    k = board.kings.get(me)
+    if k is not None and board.attacked(k, opp):
+        n += 3
+    return n
+
+
 def adjust(board, value):
-    """把叶子的网络价值往"有子可吃"的方向修正（该节点走子方视角）。"""
+    """叶子价值：网络值 + "我能吃到多少" − "我的帅有多危险"。"""
     gain = threat_gain(board)
-    if gain <= 0:
-        return value
-    return max(-1.0, min(1.0, value + DAMP * min(gain / SCALE, 1.0)))
+    if gain > 0:
+        value = value + DAMP * min(gain / SCALE, 1.0)
+    danger = king_danger(board)
+    if danger:
+        value = value - KS_W * danger
+    return max(-1.0, min(1.0, value))
 
 
 def forced_loss(board, mv, margin=1.0):

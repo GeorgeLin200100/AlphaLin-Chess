@@ -21,8 +21,15 @@ def main():
     per = int(sys.argv[2]) if len(sys.argv) > 2 else 1
     sims = int(sys.argv[3]) if len(sys.argv) > 3 else 240
     net = Net.load(ckpt)
+    # C 搜索用的是 xq_weights.bin，不是这个 net 对象；不显式同步的话，
+    # 三个权重会拿同一份 bin 去测，结果当然一模一样（刚踩过）
+    import os as _os
+    if _os.environ.get("CSEARCH") == "1":
+        import mcts_c
+        mcts_c.reload_from_checkpoint(ckpt, "/root/xiangqi-c/xq_weights.bin")
     limit = int(sys.argv[4]) if len(sys.argv) > 4 else 20
-    openings = make_openings(20, 4, 2024)[:limit]
+    oseed = int(sys.argv[5]) if len(sys.argv) > 5 else 2024
+    openings = make_openings(20, 4, oseed)[:limit]
     rng = random.Random(2024)
     score = w = d = l = 0
     plies = []
