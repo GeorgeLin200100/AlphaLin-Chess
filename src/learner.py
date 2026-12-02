@@ -35,10 +35,16 @@ def load_queue_file(path):
         X = np.pad(X, ((0, 0), (0, N_IN - X.shape[1])))
     if Xm.size and Xm.shape[1] < N_IN:
         Xm = np.pad(Xm, ((0, 0), (0, N_IN - Xm.shape[1])))
+    # INCLUDE_DRAWS=1：把和棋（Z=0）也当成价值标签（默认和棋不进价值训练，
+    # 导致网络学不到"这是和棋"这类局面，占比三成以上）
+    inc_draws = os.environ.get("INCLUDE_DRAWS", "0") == "1"
     out = []
     for i in range(len(X)):
         pi = [(m, p) for m, p in zip(pi_idx[i].tolist(), pi_p[i].tolist()) if m >= 0]
-        out.append((X[i], pi, float(Z[i]), float(VW[i])))
+        vw = float(VW[i])
+        if inc_draws and float(Z[i]) == 0.0 and vw == 0.0:
+            vw = float(os.environ.get("DRAW_W", "0.5"))
+        out.append((X[i], pi, float(Z[i]), vw))
         if len(Xm):
             pi_m = [(m, p) for m, p in zip(pim[i].tolist(), pi_p[i].tolist()) if m >= 0]
             out.append((Xm[i], pi_m, float(Z[i]), float(VW[i])))

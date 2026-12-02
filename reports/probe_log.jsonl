@@ -42,3 +42,14 @@
 {"t": "2026-12-02 03:23:34", "ckpt": "runs/ab1/model.npz", "brier": 0.7182, "base": 1.0, "spread": 0.5179, "up": 0.3829, "down": -0.135, "ladder": [-0.454, -0.025, 0.199, 0.223, 0.669], "seconds": 0.6}
 {"t": "2026-12-02 07:31:38", "ckpt": "runs/ab3/model.npz", "brier": 0.766, "base": 1.0, "spread": 0.4982, "up": 0.2046, "down": -0.2936, "ladder": [-0.584, -0.268, 0.021, 0.051, 0.569], "seconds": 0.5}
 {"t": "2026-12-02 13:28:46", "ckpt": "runs/conv12/model.npz", "brier": 0.7825, "base": 1.0, "spread": 0.2844, "up": 0.1658, "down": -0.1186, "ladder": [-0.177, -0.009, 0.047, 0.028, 0.267], "seconds": 0.5}
+{"t": "2026-12-02 14:02:19", "ckpt": "runs/conv12/model.npz", "brier": 0.7825, "base": 1.0, "spread": 0.2844, "up": 0.1658, "down": -0.1186, "ladder": [-0.177, -0.009, 0.047, 0.028, 0.267], "seconds": 0.5}
+{"t": "2026-12-02 14:11:19", "ckpt": "runs/conv12/model.npz", "brier": 0.7825, "base": 1.0, "spread": 0.2844, "up": 0.1658, "down": -0.1186, "ladder": [-0.177, -0.009, 0.047, 0.028, 0.267], "seconds": 0.5}
+{"t": "2026-12-02 14:36:07", "ckpt": "runs/ks2/model.npz", "brier": 0.6455, "base": 1.0, "spread": 0.5923, "up": 0.3395, "down": -0.2527, "ladder": [-0.466, -0.059, 0.086, 0.111, 0.554], "seconds": 0.5}
+{"t": "2026-12-02 14:36:07", "ckpt": "runs/draw1/model.npz", "brier": 1.0056, "base": 1.0, "spread": 0.0, "up": -0.0249, "down": -0.0249, "ladder": [-0.025, -0.025, -0.025, -0.025, -0.025], "seconds": 0.4}
+{"t": "2026-12-02 14:45:17", "ckpt": "runs/draw2/model.npz", "brier": 1.0056, "base": 1.0, "spread": 0.0, "up": -0.0249, "down": -0.0249, "ladder": [-0.025, -0.025, -0.025, -0.025, -0.025], "seconds": 0.5}
+{"t": "2026-12-02 14:48:50", "ckpt": "runs/draw2/model.npz", "brier": 1.0056, "base": 1.0, "spread": 0.0, "up": -0.0249, "down": -0.0249, "ladder": [-0.025, -0.025, -0.025, -0.025, -0.025], "seconds": 0.5}
+{"t": "2026-12-02 14:49:15", "ckpt": "/root/rl-chess/runs/vloop/cur.npz", "brier": 0.6455, "base": 1.0, "spread": 0.5923, "up": 0.3395, "down": -0.2527, "ladder": [-0.466, -0.059, 0.086, 0.111, 0.554], "seconds": 0.5}
+{"t": "2026-12-02 15:03:22", "ckpt": "/root/rl-chess/runs/vloop/r1/model.npz", "brier": 1.005, "base": 1.0, "spread": 0.0, "up": -0.0224, "down": -0.0224, "ladder": [-0.022, -0.022, -0.022, -0.022, -0.022], "seconds": 0.5}
+{"t": "2026-12-02 15:14:23", "ckpt": "runs/ks2/model.npz", "brier": 0.8702, "base": 1.0, "spread": 0.348, "up": 0.1477, "down": -0.2004, "ladder": [-0.477, -0.061, -0.069, 0.051, 0.424], "seconds": 0.5}
+{"t": "2026-12-02 15:14:24", "ckpt": "runs/ab3/model.npz", "brier": 0.7464, "base": 1.0, "spread": 0.5277, "up": 0.2334, "down": -0.2943, "ladder": [-0.612, -0.234, -0.034, 0.194, 0.602], "seconds": 0.5}
+{"t": "2026-12-02 15:14:25", "ckpt": "runs/vfit/model.npz", "brier": 0.5409, "base": 1.0, "spread": 0.7959, "up": 0.4046, "down": -0.3913, "ladder": [-0.554, -0.18, 0.001, 0.231, 0.589], "seconds": 0.5}
