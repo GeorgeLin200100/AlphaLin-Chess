@@ -129,7 +129,8 @@ def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply
                 depth_ok = b.move_count < (4 + 2 * (g % 4))
             elif b.move_count < 4:
                 depth_ok = False
-            if use_book and depth_ok:
+            # 只在轮到我们走的时候查书，不能把对手也按在书上
+            if use_book and depth_ok and b.side == side:
                 bm = book_move(b, rng_book)
             if bm is not None and bm in b.legal_moves():
                 mv = bm
