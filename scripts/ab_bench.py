@@ -3,10 +3,15 @@
 两边都用同一份权重、同样的评估（网络 + 显式子力 + 王安全）。
 """
 import sys, ctypes, random, statistics
+import numpy as np
 sys.path.insert(0, "src")
 from xiangqi import Board, START_FEN, RED, resign_verdict
 from evaluate import greedy_move, UciEngine
+import random as _rnd
 from gauntlet import make_openings
+from opening_book import book_move
+
+rng_book = _rnd.Random(9)
 import mcts_c
 
 import os
@@ -28,6 +33,33 @@ def load_ab():
 # 开局多给预算：诊断显示我们最早的失子出现在第 5-11 手，深一层比什么都值
 OPEN_PLIES = int(os.environ.get("AB_OPEN_PLIES", "0"))
 OPEN_LIMIT = int(os.environ.get("AB_OPEN_LIMIT", "0"))
+
+
+AB_TEMP = float(os.environ.get("AB_TEMP", "0"))     # >0 时在根候选里按分数抽样（制造多样性）
+
+
+def ab_move_sampled(L, board, limit):
+    """根候选按 exp(Δscore/T) 抽样：标准开局下两盘棋才不会完全一样。"""
+    mv = (ctypes.c_int * 256)()
+    sc = (ctypes.c_int * 256)()
+    n = L.xq_ab_root(board.fen().encode(), 12, limit, mv, sc, 256)
+    if n <= 0:
+        return None
+    best = sc[0]
+    ws = []
+    for i in range(n):
+        d = sc[i] - best
+        ws.append(0.0 if d < -200 else float(np.exp(d / AB_TEMP)))
+    tot = sum(ws)
+    if tot <= 0:
+        return (mv[0] // 100, mv[0] % 100)
+    r = rng_book.random() * tot
+    acc = 0.0
+    for i, w in enumerate(ws):
+        acc += w
+        if acc >= r:
+            return (mv[i] // 100, mv[i] % 100)
+    return (mv[n - 1] // 100, mv[n - 1] % 100)
 
 
 def ab_move(L, board, depth=12, limit=int(os.environ.get("AB_LIMIT", "1500"))):
@@ -72,7 +104,14 @@ def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply
     """固定开局（和 measure_c 同一批），否则所有对局都是同一盘棋，没有分辨力。"""
     rows = []
     res_list = []
-    openings = make_openings(max(10, games // 2), 4, 777)[: max(1, games // 2)]
+    std = os.environ.get("AB_START", "rand") == "std"     # std = 从标准开局起手
+    openings = ([[ ] for _ in range(max(1, games // 2))] if std else
+                make_openings(max(10, games // 2), 4, 777)[: max(1, games // 2)])
+    use_book = os.environ.get("AB_BOOK_ON", "0") == "1"
+    exit_p = float(os.environ.get("AB_BOOK_EXIT", "0.25"))
+    # 用"书走到第几手就退出"制造差异：第 g 局退出的手数在 4/6/8/10 之间循环
+    exit_plies = int(os.environ.get("AB_BOOK_EXIT_PLIES", "0"))
+    use_temp = AB_TEMP > 0
     for g in range(games):
         side = RED if g % 2 == 0 else -RED
         eng = UciEngine(path=ENG, nodes=nodes, rank_base=0 if "pikafish" in ENG.lower() else 1,
@@ -84,8 +123,19 @@ def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply
             b.make(*mv)
             moves.append(mv)
         while b.result() is None and b.move_count < max_ply:
-            if b.side == side:
-                mv = ab_move(L, b)
+            bm = None
+            depth_ok = True
+            if exit_plies:
+                depth_ok = b.move_count < (4 + 2 * (g % 4))
+            elif b.move_count < 4:
+                depth_ok = False
+            if use_book and depth_ok:
+                bm = book_move(b, rng_book)
+            if bm is not None and bm in b.legal_moves():
+                mv = bm
+            elif b.side == side:
+                mv = (ab_move_sampled(L, b, int(os.environ.get("AB_LIMIT", "100000")))
+                      if AB_TEMP > 0 else ab_move(L, b))
             else:
                 mv = eng.parse(eng.bestmove([eng.fmt(f, t) for f, t in moves]))
             if mv is None:
