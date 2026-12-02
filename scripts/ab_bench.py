@@ -61,11 +61,11 @@ def vs_greedy(L, games=40, max_ply=240):
     print(f"AB 对贪心：{w}胜 {d}和 {l}负，得分 {sc/(w+d+l):.4f}，中位 {statistics.median(plies):.0f} 手", flush=True)
 
 
-def vs_engine(L, nodes=300, games=10, max_ply=240):
+def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply=240):
     """固定开局（和 measure_c 同一批），否则所有对局都是同一盘棋，没有分辨力。"""
     rows = []
     res_list = []
-    openings = make_openings(20, 4, 777)[: games // 2]
+    openings = make_openings(max(10, games // 2), 4, 777)[: max(1, games // 2)]
     for g in range(games):
         side = RED if g % 2 == 0 else -RED
         eng = UciEngine(path=ENG, nodes=nodes, rank_base=0 if "pikafish" in ENG.lower() else 1,
