@@ -25,7 +25,14 @@ def load_ab():
     return L
 
 
+# 开局多给预算：诊断显示我们最早的失子出现在第 5-11 手，深一层比什么都值
+OPEN_PLIES = int(os.environ.get("AB_OPEN_PLIES", "0"))
+OPEN_LIMIT = int(os.environ.get("AB_OPEN_LIMIT", "0"))
+
+
 def ab_move(L, board, depth=12, limit=int(os.environ.get("AB_LIMIT", "1500"))):
+    if OPEN_PLIES and OPEN_LIMIT and board.move_count < OPEN_PLIES:
+        limit = OPEN_LIMIT
     b, s = ctypes.c_int(), ctypes.c_int()
     L.xq_ab(board.fen().encode(), depth, limit, ctypes.byref(b), ctypes.byref(s))
     return None if b.value < 0 else (b.value // 100, b.value % 100)
