@@ -52,6 +52,7 @@ def probe_brier(net, probe):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pool", default="runs/vpool/queue")
+    ap.add_argument("--data", default="", help="直接用 npz(X,Y) 训练（蒸馏深搜用）")
     ap.add_argument("--start", default="runs/ks2/model.npz")
     ap.add_argument("--probe", default="reports/probe.npz")
     ap.add_argument("--steps", type=int, default=3000)
@@ -62,10 +63,16 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
-    X, Z, VW = load_pool(args.pool)
-    m = VW > 0                      # 只用有分胜负标签的样本（和默认口径一致）
-    X, Z = X[m], Z[m]
-    print(f"池子：总样本 {len(m)}，可用（分胜负）{len(X)}", flush=True)
+    if args.data:
+        d = np.load(args.data)
+        X, Z = d["X"], d["Y"].astype(np.float32)
+        VW = np.ones(len(Z), np.float32)
+        print(f"蒸馏数据：{len(Z)} 个局面，目标均值 {Z.mean():+.3f}", flush=True)
+    else:
+        X, Z, VW = load_pool(args.pool)
+        m = VW > 0                      # 只用有分胜负标签的样本（和默认口径一致）
+        X, Z = X[m], Z[m]
+        print(f"池子：总样本 {len(m)}，可用（分胜负）{len(X)}", flush=True)
 
     net = ConvNet.load(args.start)
     best = probe_brier(net, args.probe)
