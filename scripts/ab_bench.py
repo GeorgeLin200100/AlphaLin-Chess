@@ -76,7 +76,8 @@ def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply
     for g in range(games):
         side = RED if g % 2 == 0 else -RED
         eng = UciEngine(path=ENG, nodes=nodes, rank_base=0 if "pikafish" in ENG.lower() else 1,
-                        elo=ENG_ELO)
+                        elo=ENG_ELO, skill=(int(os.environ["AB_ENG_SKILL"])
+                                            if os.environ.get("AB_ENG_SKILL") else None))
         b = Board(START_FEN)
         moves = []
         for mv in openings[g // 2]:
@@ -99,7 +100,8 @@ def vs_engine(L, nodes=300, games=int(os.environ.get("AB_GAMES", "10")), max_ply
         eng.close()
     pl = [n for _, n in rows]
     score = sum(0.5 if r == 0 or r is None else (1.0 if r > 0 else 0.0) for r in res_list) / games
-    tag = f"Elo{ENG_ELO}" if ENG_ELO else f"{nodes}节点"
+    tag = (f"skill{os.environ['AB_ENG_SKILL']}" if os.environ.get("AB_ENG_SKILL")
+           else (f"Elo{ENG_ELO}" if ENG_ELO else f"{nodes}节点"))
     print(f"AB 对 {tag}：得分 {score:.3f}，中位 {statistics.median(pl):.0f} 手，逐局 {rows}", flush=True)
 
 
