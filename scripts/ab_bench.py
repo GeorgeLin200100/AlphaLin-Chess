@@ -62,11 +62,21 @@ def ab_move_sampled(L, board, limit):
     return (mv[n - 1] // 100, mv[n - 1] % 100)
 
 
+AB_THREADS = int(os.environ.get("AB_THREADS", "1"))
+
+
 def ab_move(L, board, depth=12, limit=int(os.environ.get("AB_LIMIT", "1500"))):
     if OPEN_PLIES and OPEN_LIMIT and board.move_count < OPEN_PLIES:
         limit = OPEN_LIMIT
     b, s = ctypes.c_int(), ctypes.c_int()
-    L.xq_ab(board.fen().encode(), depth, limit, ctypes.byref(b), ctypes.byref(s))
+    if AB_THREADS > 1:
+        L.xq_ab_par.restype = ctypes.c_int
+        L.xq_ab_par.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_long, ctypes.c_int,
+                                ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+        L.xq_ab_par(board.fen().encode(), depth, limit, AB_THREADS,
+                    ctypes.byref(b), ctypes.byref(s))
+    else:
+        L.xq_ab(board.fen().encode(), depth, limit, ctypes.byref(b), ctypes.byref(s))
     return None if b.value < 0 else (b.value // 100, b.value % 100)
 
 
