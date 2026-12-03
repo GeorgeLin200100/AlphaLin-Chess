@@ -29,6 +29,70 @@ TILT_STARTS = [
 ]
 
 
+def thin_start(rng, keep=(2, 4)):
+    """对称瘦身起手：双方同时拿掉同类型的棋子，保证子力相等。
+
+    随机各拿各的会产生"一方立刻被将死"的局面（实测 0.2 秒 10 手结束），
+    样本又少又偏。对称拿掉（比如双方都少双车）得到的是真实残局/半残局，
+    子力干净、局面均衡，正是评估最容易出错、我们数据最缺的区域。
+    """
+    from xiangqi import RED as R, BLACK as B
+    rows_of = START_FEN.split(' ')[0].split('/')
+    grid = []
+    for row in rows_of:
+        line = []
+        for ch in row:
+            if ch.isdigit():
+                line.extend(['.'] * int(ch))
+            else:
+                line.append(ch)
+        grid.append(line)
+    # 候选可拿掉的位置：红方一层，黑方由镜像得到（y -> 9-y, x -> x）
+    red_cells = [(y, x) for y in range(10) for x in range(9)
+                 if grid[y][x] != '.' and grid[y][x].isupper() and grid[y][x] != 'K']
+    red_cells = [c for c in red_cells if 5 <= c[0] <= 9]      # 只取红方半场
+    kinds = {}
+    for (y, x) in red_cells:
+        kinds.setdefault(grid[y][x], []).append((y, x))
+
+    for _ in range(40):
+        g = [row[:] for row in grid]
+        # 按"类型"整组拿掉：随机挑 2-4 种棋子，双方同时少
+        types = [t for t in ('R', 'N', 'C', 'A', 'B', 'P') if t in kinds]
+        rng.shuffle(types)
+        n_take = rng.randint(2, min(4, len(types)))
+        for t in types[:n_take]:
+            for (y, x) in kinds[t]:
+                g[y][x] = '.'
+                g[9 - y][x] = '.'
+        # 至少各留 2 个子（不含帅）
+        if sum(1 for y in range(10) for x in range(9) if g[y][x] not in ('.', 'K', 'k')) < 6:
+            continue
+        rows = []
+        for y in range(10):
+            out, run = [], 0
+            for x in range(9):
+                ch = g[y][x]
+                if ch == '.':
+                    run += 1
+                else:
+                    if run:
+                        out.append(str(run)); run = 0
+                    out.append(ch)
+            if run:
+                out.append(str(run))
+            rows.append(''.join(out))
+        fen = '/'.join(rows) + ' w'
+        try:
+            b = Board(fen)
+        except Exception:
+            continue
+        if not b.legal_moves() or b.in_check(B):
+            continue
+        return b, 0.0
+    return Board(START_FEN), 0.0
+
+
 def tilt_start(rng):
     """随机挑一个倾斜局面，再补 0-2 手安静的随机着法，保证每局不重样。"""
     fen, tilt = TILT_STARTS[rng.randrange(len(TILT_STARTS))]
@@ -60,6 +124,8 @@ def main():
                     help="噪声混进先验的比例")
     ap.add_argument("--max-ply", type=int, default=300,
                     help="一局最多多少手，到顶按子力裁定；评测是 160，自博弈建议对齐")
+    ap.add_argument("--thin-prob", type=float, default=0.0,
+                    help="每局以该概率从随机瘦身局面（残局/半残局）开局，补样本分布")
     ap.add_argument("--drop-adjudicated", action="store_true", default=False)
     args = ap.parse_args()
 
@@ -88,8 +154,11 @@ def main():
                 time.sleep(0.5)
                 continue
         start_board, tilt = None, 0.0
-        if args.tilt_prob > 0 and rng.random() < args.tilt_prob:
-            start_board, tilt = tilt_start(rng)
+        r = rng.random()
+        if args.thin_prob > 0 and r < args.thin_prob:
+            start_board, tilt = thin_start(rng)          # 残局起手
+        elif args.tilt_prob > 0 and r < args.thin_prob + args.tilt_prob:
+            start_board, tilt = tilt_start(rng)          # 少一子起手
         payload, meta = play_self_game(net, args.sims, rng, nprng,
                                        use_q=not args.no_q,
                                        temp_plies=args.temp_plies,

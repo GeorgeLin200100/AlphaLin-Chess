@@ -91,16 +91,21 @@ def play_self_game(net, sims, rng, nprng, noise=True, use_q=False,
                 moves = keep
         total = sum(visits[m] for m in moves)
         counts = np.array([visits[m] for m in moves], dtype=np.float64)
-        if temp <= 1e-3:
-            mv = moves[int(counts.argmax())]
+        if temp <= 1e-3 or not np.isfinite(counts).all():
+            mv = moves[int(counts.argmax())] if np.isfinite(counts).all() else moves[int(nprng.integers(0, len(moves)))]
         else:
             w = counts ** (1.0 / temp)
-            mv = moves[int(nprng.choice(len(moves), p=w / w.sum()))]
+            sw = float(w.sum())
+            if not np.isfinite(sw) or sw <= 0:
+                # 残局里根候选可能被过滤干净、访问数全 0：退化成均匀抽样，不能让进程崩
+                mv = moves[int(nprng.integers(0, len(moves)))]
+            else:
+                mv = moves[int(nprng.choice(len(moves), p=w / sw))]
 
         top = sorted(visits.items(), key=lambda kv: -kv[1])[:TOP_K]
         xs.append(encode_planes(board).astype(np.uint8))
         ids = [move_to_index(f, t) for (f, t), _ in top]
-        prs = [n / total for _, n in top]
+        prs = [(n / total) if total > 0 else (1.0 / max(len(top), 1)) for _, n in top]
         while len(ids) < TOP_K:            # 合法着法不足 16 个时补齐，保持矩形
             ids.append(-1)
             prs.append(0.0)

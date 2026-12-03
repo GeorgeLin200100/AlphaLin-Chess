@@ -41,12 +41,24 @@ LPID=$!
 sleep 6
 
 PIDS=""
+# 每个 actor 包一层自重启：长跑里单个 actor 静默退出（无 traceback、不见 OOM）
+# 会让吞吐量无声掉一半，而外层只看整脚本是否退出，发现不了。
 for i in $(seq 1 "$NACT"); do
-    CSEARCH=${CSEARCH:-0} USE_AB=${USE_AB:-0} AB_NODES=${AB_NODES:-100000} \
-    .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
-        --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated $AQ \
-        --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" &
-    PIDS="$PIDS $!"
+  (
+    while true; do
+        CSEARCH=${CSEARCH:-0} USE_AB=${USE_AB:-0} AB_NODES=${AB_NODES:-100000} \
+        .venv/bin/python src/actor.py --id "$i" --queue "$QUEUE" --run "$RUN" --model "$MODEL" \
+            --hours "$HOURS" --sims "$SIMS" --max-ply "$MAXPLY" --seed "$i" --drop-adjudicated $AQ \
+            --dirichlet "$DIRI" --dirichlet-mix "$MIX" --tilt-prob "$TILT" \
+            ${THIN:+--thin-prob "$THIN"}
+        rc=$?
+        [ -f "$RUN/.stop" ] && break
+        kill -0 "$LPID" 2>/dev/null || break
+        echo "[$(date +%H:%M:%S)] actor $i 退出 rc=$rc，5 秒后重启" >> "$RUN/events.log"
+        sleep 5
+    done
+  ) &
+  PIDS="$PIDS $!"
 done
 
 # EVERY=9999 表示这一轮不需要固定开局评测：别起 gauntlet（它会立刻开跑并啃掉 1/4 个核）
